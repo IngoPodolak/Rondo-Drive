@@ -1,3 +1,6 @@
+## 0.3.12
+- „Zentrieren“-Button in der Startansicht saß auf der unteren Tab-Leiste – sitzt jetzt sauber darüber
+
 ## 0.3.11
 - Einstellungen → Konten: „Schlüssel holen“ für TomTom (Entwicklerportal) und direkter Link zum Aktivieren der Places API bei Google, plus kurze Hinweise, wo man den Schlüssel bekommt
 

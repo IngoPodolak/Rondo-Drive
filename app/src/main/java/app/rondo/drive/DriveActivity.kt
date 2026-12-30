@@ -122,7 +122,7 @@ class DriveActivity : Ui(), Drive.View {
         val v = host.view; if (v.width == 0) return; val m = mode(); val hi = if (m == Mode.START || m == Mode.ROUTE) upper.height else head; val lo = if (lower.childCount > 0) lower.height else foot
         val nav = Drive.guide != null; val r = Rect(0, hi, v.width, maxOf(hi + px(120), v.height - lo)); if (r != host.hud.area) host.area(r)
         (fabs.layoutParams as FrameLayout.LayoutParams).run { val t = hi + px(if (nav) 176 else 12); val e = px(if (nav) 38 else 14); if (topMargin != t || marginEnd != e) { topMargin = t; marginEnd = e; fabs.layoutParams = this } }
-        (middle.layoutParams as FrameLayout.LayoutParams).run { val b = lo + px(if (nav) 78 else 12); if (bottomMargin != b) { bottomMargin = b; marginEnd = px(14); middle.layoutParams = this } }
+        (middle.layoutParams as FrameLayout.LayoutParams).run { val barH = if (bar.childCount > 0) px(68 + 12) + foot else 0; val b = maxOf(lo, barH) + px(if (nav) 78 else 12); if (bottomMargin != b) { bottomMargin = b; marginEnd = px(14); middle.layoutParams = this } }
         middle.visibility = if (!host.follow && (m == Mode.START || m == Mode.NAV) && !(nav && Store.look == Look.ROUTE && Drive.others.isNotEmpty())) View.VISIBLE else View.GONE
     }
     private fun full(v: View, tabs: Boolean): ScrollView { page.setBackgroundColor(bg); page.visibility = View.VISIBLE; page.isClickable = true; val s = scroll(v.apply { setPadding(px(18), head + px(16), px(18), foot + px(if (tabs) 116 else 20)) }); page.addView(s, FrameLayout.LayoutParams(-1, -1)); return s }
