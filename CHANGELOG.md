@@ -1,3 +1,7 @@
+## 0.3.7
+- DKV-Anmeldung direkt in Rondo Drive (nur die Anmeldeseite von DKV), danach kommt die Tankstellensuche aus der DKV-Suche, mit APP&GO laut DKV; ohne Anmeldung oder bei Störung wie bisher aus OpenStreetMap
+- Tank- und Ladevorgänge sowie Rechnungen öffnen sich als DKV-Seiten in Rondo Drive, angemeldet über das DKV-Konto
+
 ## 0.3.6
 - DKV Mobility: Tankstellensuche auf der Karte mit Filtern für DKV, APP&GO, Kraftstoff (Diesel, Super, E10, AdBlue, LPG) und Ladesäulen
 - Bezahlen mit DKV APP&GO startet die DKV App an der gewählten Tankstelle; danach fragt Rondo Drive, ob es geklappt hat

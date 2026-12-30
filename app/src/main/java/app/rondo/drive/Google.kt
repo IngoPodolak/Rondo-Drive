@@ -90,7 +90,7 @@ object Dkv {
     val FUELS = linkedMapOf("" to "Alle", "diesel" to "Diesel", "octane_95" to "Super", "e10" to "E10", "adblue" to "AdBlue", "lpg" to "LPG")
     fun fuels(g: JSONObject) = FUELS.keys.filter { it.isNotEmpty() && (g.optString("fuel:$it") == "yes" || (it == "diesel" && g.optString("fuel:HGV_diesel") == "yes")) }
     /** Ohne eingetragene Sorten bleiben Diesel und Super sichtbar, das gibt es fast überall; AdBlue, E10 und LPG nur, wenn eingetragen. */
-    fun has(p: Place, f: String) = f.isEmpty() || p.more["fuels"]?.split(",")?.contains(f) ?: (f == "diesel" || f == "octane_95")
+    fun has(p: Place, f: String) = f.isEmpty() || p.more["src"] == "dkv" || p.more["fuels"]?.split(",")?.contains(f) ?: (f == "diesel" || f == "octane_95")
 
     /** Bezahlen starten: Die DKV App öffnet sich an dieser Tankstelle, dort Säule wählen und freigeben. Der Vorgang wird gemerkt, damit Rondo Drive danach nachfragt. */
     fun pay(c: android.content.Context, p: Place): Boolean {

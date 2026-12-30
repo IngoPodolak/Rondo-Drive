@@ -38,6 +38,7 @@
         </activity>
         <activity android:name=".SetupActivity" android:exported="false" android:label="Einstellungen" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden"/>
         <activity android:name=".LoginActivity" android:exported="false" android:label="Anmelden"/>
+        <activity android:name=".DkvLoginActivity" android:exported="false" android:label="Bei DKV anmelden" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden"/>
         <activity android:name=".WebActivity" android:exported="false" android:label="DKV Mobility" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboardHidden"/>
 
         <service android:name=".DriveService" android:exported="false" android:foregroundServiceType="location"/>

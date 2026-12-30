@@ -29,6 +29,10 @@ class NearTest {
         assertEquals("diesel,adblue", p.more["fuels"]); assertEquals("Diesel, AdBlue", p.more["info"]); assertTrue(Dkv.has(p, "adblue")); assertFalse(Dkv.has(p, "e10")); assertFalse(Dkv.has(p, "octane_95"))
         val q = p.copy(more = emptyMap()); assertTrue(Dkv.has(q, "diesel")); assertTrue(Dkv.has(q, "")); assertFalse(Dkv.has(q, "lpg"))
         val j = Near.parse("""{"elements":[{"type":"node","lat":50.1,"lon":8.5,"tags":{"amenity":"fuel","brand":"JET","fuel:HGV_diesel":"yes"}}]}""", Near.ALL[4]).single(); assertEquals("DKV, auch mit Handy, Diesel", j.more["info"]); assertTrue(Dkv.ok(j, 2)) }
+    @Test fun dkvSuche() {
+        val list = DkvApi.parse("""{"results":[{"id":"st-1","name":"Tankhof Nord","street":"Ringstr. 4","zipCode":"12345","city":"Musterstadt","country":"DE","brand":"Frei","location":{"latitude":50.1,"longitude":8.5},"properties":{"appAndGoCapable":true,"latestPrice":1.799}},{"id":"st-2","name":"Autohof","location":{"latitude":50.2,"longitude":8.6},"properties":{"appAndGoCapable":false}}],"originDto":{"latitude":50.0,"longitude":8.0}}""")
+        assertEquals(listOf("Tankhof Nord", "Autohof"), list.map { it.name }); assertEquals("app", list[0].more["dkv"]); assertEquals("card", list[1].more["dkv"]); assertEquals("Ringstr. 4, 12345 Musterstadt", list[0].sub); assertEquals("DKV, auch mit Handy, 1,799 €", list[0].more["info"]); assertTrue(Dkv.has(list[0], "adblue"))
+        val geo = DkvApi.parse("""{"poiPayload":{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"id":"f-9","appAndGoCapable":true},"geometry":{"type":"Point","coordinates":[8.7,50.3]}}]}}""").single(); assertEquals(8.7, geo.at.lon, 1e-9); assertEquals("app", geo.more["dkv"]) }
     @Test fun googleRoute() {
         val line = (0..60).map { P(10.0 + it * .002, 50.0) }; val js = line.joinToString(",") { "[${it.lon},${it.lat}]" }
         val g = Google.parse("""{"routes":[{"duration":"900s","staticDuration":"600s","distanceMeters":8580,"polyline":{"geoJsonLinestring":{"type":"LineString","coordinates":[$js]}}}]}""").single(); assertEquals(900.0, g.seconds, .1); assertEquals(300, g.delay)
