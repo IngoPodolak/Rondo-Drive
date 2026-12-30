@@ -27,13 +27,11 @@ object Ha {
     fun demo(l: List<Entity>) { states = l.associateBy { it.id }; error = "" }
     val ready get() = Store.haUrl.isNotEmpty() && Store.haToken.isNotEmpty()
     private val IP = Regex("\\d{1,3}(\\.\\d{1,3}){3}")
-    /** Lokale Adresse (IP, .local oder einfacher Name) → http und Standardport 8123; eine Domain → https. */
+    /** Lokale Adresse (IP, .local oder einfacher Name) → http (Port so wie eingegeben, Standard 80); eine Domain → https. */
     fun norm(u0: String): String {
         var u = u0.trim().trimEnd('/'); if (u.isEmpty()) return u
         if (!u.startsWith("http", true)) { val host = u.substringBefore('/').substringBefore(':')
             u = (if (host.matches(IP) || host.endsWith(".local", true) || !host.contains('.')) "http://" else "https://") + u }
-        if (u.startsWith("http://", true)) { val host = u.substringAfter("://").substringBefore('/')
-            if (!host.contains(':') && (host.matches(IP) || host.endsWith(".local", true) || !host.contains('.'))) u = "$u:8123" }
         return u.trimEnd('/')
     }
     private fun enc(x: String) = java.net.URLEncoder.encode(x, "UTF-8")
