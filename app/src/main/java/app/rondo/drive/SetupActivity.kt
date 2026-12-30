@@ -10,10 +10,12 @@ import android.widget.FrameLayout
 
 /** Einstellungen: Übersicht mit Unterseiten. */
 class SetupActivity : Ui() {
-    private lateinit var root: FrameLayout; private var url = ""; private var head = 0; private var foot = 0; private var direct = false
+    private lateinit var root: FrameLayout; private var url = ""; private var head = 0; private var foot = 0; private var bars = 0; private var direct = false; private var sysInsets = -1 to -1
     private var at = ""
     override fun onCreate(b: Bundle?) { super.onCreate(b); edge(); root = FrameLayout(this); setContentView(root); at = b?.getString("at") ?: intent.getStringExtra("page") ?: ""; direct = at.isNotEmpty()
-        root.setOnApplyWindowInsetsListener { _, i -> val n = insets(i); head = n[0]; foot = n[2]; draw(true); i }; draw(); if (Ha.ready) Drive.back { Ha.refresh(); Drive.ui { draw(true) } } }
+        root.setOnApplyWindowInsetsListener { _, i -> val n = insets(i); head = n[0]; bars = n[1]; foot = n[2]; val sys = head to bars
+            if (sys != sysInsets) { sysInsets = sys; draw(true) } else (root.getChildAt(0) as? android.widget.ScrollView)?.getChildAt(0)?.let { c -> c.setPadding(c.paddingLeft, c.paddingTop, c.paddingRight, px(24) + foot) }; i }
+        draw(); if (Ha.ready) Drive.back { Ha.refresh(); Drive.ui { draw(true) } } }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("at", at) }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); draw(true) }
     @Deprecated("alt") override fun onBackPressed() { if (at.isEmpty() || direct) finish() else go("") }

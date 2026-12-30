@@ -1,3 +1,6 @@
+## 0.3.10
+- Einstellungen: Tastatur blieb beim Tippen in die Schlüssel-/Login-Felder (Google, TomTom, Home Assistant) nicht offen – behoben (Seite baut sich beim Öffnen der Tastatur nicht mehr neu auf)
+
 ## 0.3.9
 - Ortsansicht wie bei Google Maps: Fotos, Bewertung, Rezensionen, Öffnungszeiten, Website und Ausstattung über Google Places (eigener Schlüssel, mit Google-Hinweis); Lücken aus OpenStreetMap
 - Eigene, private Bewertung mit Sternen und Notiz je Ort
