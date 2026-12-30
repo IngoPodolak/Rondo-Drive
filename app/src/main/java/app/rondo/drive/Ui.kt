@@ -118,7 +118,7 @@ abstract class Ui : Activity() {
     protected fun pic(url: String, s: Int, r: Int, id: Int, c: Int) = ImageView(this).apply { on(c, r); clipToOutline = true; setImageResource(id); imageTintList = ColorStateList.valueOf(Color.WHITE); val p = px(s / 4); setPadding(p, p, p, p); if (url.startsWith("http")) Pics.get(url) { b -> if (b != null) { imageTintList = null; setPadding(0, 0, 0, 0); scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(b) } } }.lp(s, s)
 }
 
-private object Pics {
+internal object Pics {
     private val mem = object : android.util.LruCache<String, Bitmap>(24_000_000) { override fun sizeOf(k: String, v: Bitmap) = v.byteCount }; private val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
     fun get(u: String, f: (Bitmap?) -> Unit) { mem.get(u)?.let { f(it); return }
         pool.execute { val b = try { Net.http.newCall(Request.Builder().url(u).build()).execute().use { r -> val x = r.body!!.bytes(); val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(x, 0, x.size, o); BitmapFactory.decodeByteArray(x, 0, x.size, BitmapFactory.Options().apply { inSampleSize = maxOf(1, o.outWidth / 300) }) } } catch (_: Exception) { null }; if (b != null) mem.put(u, b); Drive.ui { f(b) } } }
