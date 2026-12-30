@@ -33,10 +33,11 @@ class DriveActivity : Ui(), Drive.View {
     private var needle: View? = null; private var eta: TextView? = null; private var rest: TextView? = null
     private var head = 0; private var foot = 0; private var drawn = ""; private var skinned = ""
     private var tab = 0; private var finding = false; private var want = ""
-    private var place: Place? = null; private var about: About? = null
+    private var place: Place? = null; private var about: About? = null; private var pmode = 0
     private var near: Near.Sort? = null; private var hits: List<Place>? = null
     private var stopSort: Stops.Sort? = null; private var halts: List<Halt>? = null
-    private class About(var eta: Route? = null, var near: Near.Around? = null, var g: GPlace.Info? = null)
+    private class About(var eta: Route? = null, var near: Near.Around? = null, var g: GPlace.Info? = null,
+        var trip: Route? = null, var tripMode: Int = -1, var transit: List<Transit>? = null, var tLoad: Boolean = false, var tErr: String? = null)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); edge(); colors(); root = FrameLayout(this); host = MapHost(this, true, night()); root.addView(host.view)
@@ -83,7 +84,7 @@ class DriveActivity : Ui(), Drive.View {
     // ------------------------------------------------------------------ Zustand
     private fun mode() = when { finding -> Mode.FIND; tab > 0 -> Mode.PAGE; place != null -> Mode.PLACE; near != null || stopSort != null -> Mode.NEAR; Drive.guide != null -> Mode.NAV; Drive.target != null -> Mode.ROUTE; else -> Mode.START }
     private fun go(i: Int) { tab = i; finding = false; drawn = ""; changed() }
-    private fun shut() { if (place != null) { place = null; host.chosen = null } else { near = null; hits = null; stopSort = null; halts = null; host.spots = emptyList() }; if (mode() == Mode.START || mode() == Mode.NAV) host.center(); drawn = ""; changed() }
+    private fun shut() { if (place != null) { place = null; host.chosen = null; host.trace(null) } else { near = null; hits = null; stopSort = null; halts = null; host.spots = emptyList() }; if (mode() == Mode.START || mode() == Mode.NAV) host.center(); drawn = ""; changed() }
     fun show(t: Int) = go(t)
 
     override fun changed() {
@@ -95,7 +96,7 @@ class DriveActivity : Ui(), Drive.View {
     private fun key(m: Mode): String = "$m/$tab/$dark/${Store.design}/${night()}|" + when (m) {
         Mode.START -> "${Drive.hint?.hashCode()}/${Ha.role("soc")?.state}/${Ha.role("start")?.state}/${Drive.fix != null}/${Drive.allowed()}"
         Mode.NEAR -> "${near?.name}/${hits?.size}/${stopSort?.id}/${halts?.size}"
-        Mode.PLACE -> "${place.hashCode()}/${about?.eta != null}/${about?.near != null}/${place?.let { Store.fav(it) }}/${Drive.target != null}"
+        Mode.PLACE -> "${place.hashCode()}/${about?.eta != null}/${about?.near != null}/${about?.g != null}/${place?.let { Store.fav(it) }}/${Drive.target != null}/$pmode/${about?.trip?.seconds}/${about?.tripMode}/${about?.transit?.size}/${about?.tLoad}"
         Mode.ROUTE -> "${Drive.fresh}/${Drive.pick}/${Drive.busy}/${Drive.stops.size}/${Store.get("avoid")}"
         Mode.NAV -> "${Store.voice}/${Drive.faster?.second}/${Drive.others.size}/${Drive.stops.size}/${Drive.test}"
         Mode.PAGE -> when (tab) { 1 -> house(); 2 -> music(); else -> "${Store.get("fav").hashCode()}/${Store.get("last").hashCode()}/${Store.get("spot.home")}/${Store.get("spot.work")}/${Store.get("spot.park")}/${Ha.people().joinToString { it.id + it.state }}" }
@@ -206,7 +207,7 @@ class DriveActivity : Ui(), Drive.View {
         tap(22) { stopSort = null; halts = null; host.spots = emptyList(); drawn = ""; Drive.addStop(h.place); if (Drive.guide != null) host.center(); changed() } }.lp(t = 10)
 
     // ------------------------------------------------------------------ Ort
-    private fun open(p: Place) { place = p; finding = false; tab = 0; val a = About(); about = a; host.chosen = p; drawn = ""; changed(); val f = Drive.fix
+    private fun open(p: Place) { place = p; finding = false; tab = 0; pmode = 0; host.trace(null); val a = About(); about = a; host.chosen = p; drawn = ""; changed(); val f = Drive.fix
         if (p.name == "Punkt auf der Karte" || p.sub.isEmpty()) Drive.back { val w = try { Places.what(p.at) } catch (_: Exception) { null }; Drive.ui { if (w != null && about === a) { place = if (p.name == "Punkt auf der Karte") w.copy(more = p.more) else p.copy(sub = listOf(w.name.takeIf { it != p.name } ?: "", w.sub).filter { it.isNotEmpty() }.joinToString(", ")); changed() } } }
         if (f != null) Drive.back { val r = try { Best.find(f.at, p.at, null, 0).first() } catch (_: Exception) { null }; Drive.ui { if (about === a) { a.eta = r; changed() } } }
         Drive.back { val n = try { Near.around(p) } catch (_: Exception) { null }; Drive.ui { if (about === a) { a.near = n; changed() } } }
@@ -221,7 +222,14 @@ class DriveActivity : Ui(), Drive.View {
         val ohours = g?.openNow?.let { it to if (it) "Geöffnet" else "Geschlossen" } ?: h
         val chips = listOfNotNull(ohours?.let { (o, t) -> chip(t, R.drawable.ic_clock, if (o) GREEN else RED, tint(if (o) GREEN else RED, 0x26), 0) }, a?.eta?.let { chip(Units.dist(it.length, Drive.imperial), R.drawable.ic_car, dim, card2, 0) }, p.more["info"]?.let { chip(it, R.drawable.ic_info, dim, card2, 0) })
         val attrs = g?.attrs?.takeIf { it.isNotEmpty() }?.let { side(*it.map { s -> chip(s, R.drawable.ic_check, TEAL, card2, 0) }.toTypedArray()).lp(t = 8) }
-        val main = if (Drive.guide != null) btn("Als Stopp", R.drawable.ic_stop_add, acc) { place = null; host.chosen = null; near = null; stopSort = null; Drive.addStop(p); host.center(); changed() } else btn(a?.eta?.let { "${Units.time(it.seconds)}, los" } ?: "Route", R.drawable.ic_nav, acc) { place = null; host.chosen = null; near = null; hits = null; host.spots = emptyList(); Drive.plan(p) }
+        fun leave() { place = null; host.chosen = null; near = null; hits = null; host.spots = emptyList(); host.trace(null) }
+        val modes = if (Drive.guide != null) null else segment(listOf(Triple("Auto", R.drawable.ic_car, pmode == 0), Triple("Rad", R.drawable.ic_bike, pmode == 1), Triple("Fuß", R.drawable.ic_walk, pmode == 2), Triple("ÖPNV", R.drawable.ic_transit, pmode == 3))) { i -> pickMode(p, i) }.lp(t = 16)
+        val main = if (Drive.guide != null) btn("Als Stopp", R.drawable.ic_stop_add, acc) { place = null; host.chosen = null; near = null; stopSort = null; Drive.addStop(p); host.center(); changed() }
+        else when (pmode) {
+            1, 2 -> { val tr = if (a != null && a.tripMode == pmode) a.trip else null; btn(tr?.let { "${Units.time(it.seconds)}, los" } ?: if (a?.tLoad == true) "wird berechnet …" else (if (pmode == 1) "Rad-Route" else "Fuß-Route"), R.drawable.ic_nav, acc) { if (tr != null) { leave(); Drive.plan(p, m = pmode) } } }
+            3 -> btn(a?.transit?.let { if (it.isEmpty()) "Keine Verbindung" else "Verbindungen (${it.size})" } ?: if (a?.tLoad == true) "wird geladen …" else "ÖPNV-Verbindungen", R.drawable.ic_route, acc) { if (a?.transit?.isNotEmpty() == true) transitSheet(p) }
+            else -> btn(a?.eta?.let { "${Units.time(it.seconds)}, los" } ?: "Route", R.drawable.ic_nav, acc) { leave(); Drive.plan(p, m = 0) }
+        }
         val rows = listOfNotNull(
             g?.photos?.takeIf { it.isNotEmpty() }?.let { ph -> line(R.drawable.ic_camera, "Fotos", "${ph.size}${if (ph.size >= 12) "+" else ""} Bilder ansehen", 0xFF2E7BFF.toInt(), go()) { photosPage(g) } },
             mine?.let { (s, t) -> line(R.drawable.ic_star, "Deine Bewertung", (if (s > 0) "★".repeat(s) else "") + (if (t.isNotEmpty()) "  $t" else ""), STAR, go()) { rateDialog(p) } } ?: line(R.drawable.ic_edit, "Bewerten und Notiz", "privat, nur für dich", dim, go()) { rateDialog(p) },
@@ -233,11 +241,43 @@ class DriveActivity : Ui(), Drive.View {
         panel(col(strip,
             row(col(text(p.name, 25f, true, lines = 2), if (p.sub.isEmpty()) null else text(p.sub, 15f, false, dim, 2)).fill(0, 10), dot(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_off, if (fav) RED else null, 44, 22, if (fav) "Nicht mehr merken" else "Merken").apply { tap(22) { Store.flip(place!!); changed() } }.lp(44, 44, r = 8), dot(R.drawable.ic_close, null, 44, 22, "Schließen").apply { tap(22) { shut() } }),
             rating, summary,
-            if (chips.isEmpty()) null else side(*chips.toTypedArray()).lp(t = 12), attrs,
-            row(main.fill(0, 10, 54), phone.takeIf { it.isNotEmpty() }?.let { n -> btn("", R.drawable.ic_phone) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.filter { it.isDigit() || it == '+' }))) } catch (_: Exception) { } }.lp(54, 54, r = 10).apply { contentDescription = "Anrufen" } }, btn("", R.drawable.ic_share) { share("${p.name}\nhttps://maps.google.com/?q=${p.at.lat},${p.at.lon}") }.lp(54, 54).apply { contentDescription = "Teilen" }).lp(t = 16),
+            if (chips.isEmpty()) null else side(*chips.toTypedArray()).lp(t = 12), attrs, modes,
+            row(main.fill(0, 10, 54), phone.takeIf { it.isNotEmpty() }?.let { n -> btn("", R.drawable.ic_phone) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.filter { it.isDigit() || it == '+' }))) } catch (_: Exception) { } }.lp(54, 54, r = 10).apply { contentDescription = "Anrufen" } }, btn("", R.drawable.ic_share) { share("${p.name}\nhttps://maps.google.com/?q=${p.at.lat},${p.at.lon}") }.lp(54, 54).apply { contentDescription = "Teilen" }).lp(t = 10),
             if (rows.isEmpty()) null else group(card2, *rows.toTypedArray()).lp(t = 16),
             g?.let { text(GPlace.CREDIT, 11f, false, dim).lp(t = 10, l = 4) },
             row(btn("Als Zuhause", R.drawable.ic_home, h = 46) { Store.setSpot("home", p); toast("Zuhause ist gespeichert") }.fill(0, 10, 46), btn("Als Büro", R.drawable.ic_work, h = 46) { Store.setSpot("work", p); toast("Büro ist gespeichert") }.fill(0, 0, 46)).lp(t = 14))) }
+    /** Verkehrsmittel wählen: Rad/Fuß werden über OpenStreetMap berechnet, ÖPNV über Google mit Abfahrtszeiten. */
+    private fun pickMode(p: Place, i: Int) { pmode = i; val a = about ?: return
+        when (i) {
+            1, 2 -> if (a.tripMode != i) { a.trip = null; a.tripMode = i; a.tLoad = true; drawn = ""; changed(); val f = Drive.fix ?: run { toast("Der Standort fehlt noch"); return }
+                Drive.back { val r = try { Routing.trip(f.at, p.at, i) } catch (_: Exception) { null }; Drive.ui { if (about === a && pmode == i) { a.trip = r; a.tLoad = false; drawn = ""; changed() } } } } else { drawn = ""; changed() }
+            3 -> if (a.transit == null && !a.tLoad) { if (Store.google.isBlank()) { toast("Für ÖPNV wird der Google-Schlüssel gebraucht"); a.transit = emptyList(); drawn = ""; changed(); return }
+                a.tLoad = true; drawn = ""; changed(); val f = Drive.fix ?: run { toast("Der Standort fehlt noch"); return }
+                Drive.back { var err: String? = null; val r = try { Google.transit(f.at, p.at) } catch (e: Exception) { err = e.message; null }; Drive.ui { if (about === a) { a.transit = r ?: emptyList(); a.tErr = err; a.tLoad = false; drawn = ""; changed() } } } } else { drawn = ""; changed() }
+            else -> { host.trace(null); drawn = ""; changed() }
+        } }
+    private fun vehIcon(type: String) = when { type.contains("RAIL", true) || type.contains("TRAM", true) || type.contains("SUBWAY", true) || type.contains("TRAIN", true) -> R.drawable.ic_route; type.contains("WALK", true) -> R.drawable.ic_walk; else -> R.drawable.ic_transit }
+    private fun lineChip(leg: TLeg): View = if (!leg.transit) row(icon(R.drawable.ic_walk, 16, dim).lp(16, 16, r = 5), text("${Math.round(leg.seconds / 60)} min", 13f, true, dim)).apply { on(card, 16); minimumHeight = px(32); pad(9, 0, 11, 0) }.lp(-2, 32, r = 7)
+        else { val c = if (leg.color != 0) leg.color else BLUE; row(icon(vehIcon(leg.vehicle), 16, Color.WHITE).lp(16, 16, r = 5), text(leg.line.ifBlank { "Linie" }, 13f, true, Color.WHITE)).apply { on(c, 16); minimumHeight = px(32); pad(9, 0, 11, 0) }.lp(-2, 32, r = 7) }
+    /** Liste der ÖPNV-Verbindungen mit Abfahrtszeit, Linien und Umstiegen. */
+    private fun transitSheet(p: Place) { val a = about; val l = a?.transit
+        sheet("ÖPNV nach ${p.name}", "Abfahrten ab deinem Standort") { b, _ ->
+            when { l == null -> b.addView(text("Verbindungen werden geladen …", 15f, false, dim).pad(0, 20))
+                l.isEmpty() -> b.addView(text(a?.tErr?.let { "Es gibt gerade keine Verbindung ($it)." } ?: "Keine Verbindungen gefunden. Falls das dauerhaft so ist: In der Google Cloud muss die Routes API für den Schlüssel aktiviert sein.", 15f, false, dim).pad(0, 20))
+                else -> b.addView(col(*l.map { t -> transitCard(t, p) }.toTypedArray())) } } }
+    private fun transitCard(t: Transit, p: Place): View { val chips = t.legs.filter { it.transit || it.seconds > 90 }.take(6).map { lineChip(it) }
+        val n = t.legs.count { it.transit }
+        return col(row(text(t.dep.ifBlank { "–" }, 20f, true), text("  →  ${t.arr}", 15f, false, dim).fill(2, 0), text(Units.time(t.seconds), 15f, true, acc)),
+            if (t.startsIn in 0..90) text("fährt in ${t.startsIn} Min", 13f, true, GREEN).lp(t = 3) else null,
+            if (chips.isEmpty()) null else side(*chips.toTypedArray()).lp(t = 9),
+            if (n > 1) text("$n Linien, ${n - 1}× umsteigen", 13f, false, dim).lp(t = 7) else null).apply { on(card2, 22); pad(16, 13); tap(22) { host.trace(t.pts); transitDetail(t, p) } }.lp(t = 10) }
+    /** Eine Verbindung im Detail: Abschnitte mit Uhrzeiten, Linien und Halten. */
+    private fun transitDetail(t: Transit, p: Place) = sheet("${t.dep} – ${t.arr}", "${Units.time(t.seconds)} · ${p.name}") { b, _ ->
+        val rows = t.legs.map { leg -> if (!leg.transit) line(R.drawable.ic_walk, "${Math.round(leg.seconds / 60).coerceAtLeast(1)} min zu Fuß", if (leg.meters > 0) Units.dist(leg.meters, Drive.imperial) else "", dim)
+            else { val c = if (leg.color != 0) leg.color else BLUE; line(vehIcon(leg.vehicle), listOfNotNull(leg.line.ifBlank { null }, leg.headsign.ifBlank { null }).joinToString(" → ").ifEmpty { "Linie" },
+                listOfNotNull("${leg.dep} ab ${leg.from}".takeIf { leg.from.isNotBlank() }, leg.stops.takeIf { it > 0 }?.let { "$it Halte" }, "${leg.arr} an ${leg.to}".takeIf { leg.to.isNotBlank() }).joinToString(" · "), c) } }
+        b.addView(group(card2, *rows.toTypedArray()).lp(t = 0)) }
+
     /** Alle Google-Fotos als Raster zum Durchblättern. */
     private fun photosPage(g: GPlace.Info) = sheet("Fotos", GPlace.CREDIT) { b, _ ->
         fun cell(ref: String) = ImageView(this).apply { on(card2, 14); clipToOutline = true; setImageResource(R.drawable.ic_camera); imageTintList = android.content.res.ColorStateList.valueOf(dim); val q = px(20); setPadding(q, q, q, q)

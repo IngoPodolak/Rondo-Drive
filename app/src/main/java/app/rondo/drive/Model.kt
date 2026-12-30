@@ -109,6 +109,12 @@ class Route(
     }
 }
 
+/** Ein Abschnitt einer ÖPNV-Verbindung: zu Fuß oder mit einer Linie. */
+data class TLeg(val transit: Boolean, val line: String, val vehicle: String, val color: Int, val from: String, val to: String,
+    val dep: String, val arr: String, val headsign: String, val stops: Int, val meters: Double, val seconds: Double)
+/** Eine komplette ÖPNV-Verbindung mit Abfahrt, Ankunft und Linienfolge. */
+data class Transit(val dep: String, val arr: String, val seconds: Double, val startsIn: Long, val legs: List<TLeg>, val pts: List<P>)
+
 object Units {
     private val miles = setOf("US", "GB", "LR", "MM")
     fun imperial(code: String) = code.uppercase() in miles

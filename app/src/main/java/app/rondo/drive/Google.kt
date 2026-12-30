@@ -44,6 +44,38 @@ object Google {
     }
     fun find(a: P, b: P, heading: Int?, more: Boolean, stops: List<P>, avoid: Set<String>) = raw(a, b, heading, more, stops, avoid).take(if (more) 3 else 1).mapNotNull { g ->
         listOf(3500, 1200).firstNotNullOfOrNull { step -> val n = (g.length / step).toInt().coerceIn(2, 90); try { guide(g, Routing.along((0..n).map { g.at(g.length * it / n) }), stops) } catch (_: Exception) { null } } }
+
+    /** ÖPNV-Verbindungen (Bus, Bahn, Tram) mit Abfahrtszeiten über die Google Routes API. Braucht den Google-Schlüssel mit aktiver Routes API. */
+    fun transit(a: P, b: P, key: String = Store.google): List<Transit> {
+        fun pt(p: P) = JSONObject().put("location", JSONObject().put("latLng", JSONObject().put("latitude", p.lat).put("longitude", p.lon)))
+        val body = JSONObject().put("origin", pt(a)).put("destination", pt(b)).put("travelMode", "TRANSIT").put("computeAlternativeRoutes", true)
+            .put("polylineEncoding", "GEO_JSON_LINESTRING").put("languageCode", "de-DE")
+        synchronized(this) { Store.set("google.n", "$month/${used + 1}") }
+        val fm = "routes.duration,routes.polyline,routes.legs.steps.travelMode,routes.legs.steps.distanceMeters,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails"
+        return parseTransit(Net.text(Request.Builder().url("https://routes.googleapis.com/directions/v2:computeRoutes").header("X-Goog-Api-Key", key).header("X-Goog-FieldMask", fm)
+            .post(body.toString().toRequestBody(Net.JSON)).build()))
+    }
+    fun parseTransit(t: String): List<Transit> = JSONObject(t).optJSONArray("routes").objs().mapNotNull { r ->
+        fun sec(o: JSONObject?, k: String) = o?.optString(k)?.removeSuffix("s")?.toDoubleOrNull() ?: 0.0
+        val c = r.optJSONObject("polyline")?.optJSONObject("geoJsonLinestring")?.optJSONArray("coordinates")
+        val pts = if (c == null) emptyList() else (0 until c.length()).map { val q = c.getJSONArray(it); P(q.getDouble(0), q.getDouble(1)) }
+        val legs = ArrayList<TLeg>(); var firstDep: String? = null
+        for (leg in r.optJSONArray("legs").objs()) for (s in leg.optJSONArray("steps").objs()) {
+            val td = s.optJSONObject("transitDetails")
+            if (td == null) { val m = s.optDouble("distanceMeters", 0.0); if (m < 5) continue
+                legs += TLeg(false, "", "walk", 0, "", "", "", "", "", 0, m, sec(s, "staticDuration")) }
+            else { val lv = td.optJSONObject("localizedValues"); val line = td.optJSONObject("transitLine"); val veh = line?.optJSONObject("vehicle")
+                fun clock(k: String) = lv?.optJSONObject(k)?.optJSONObject("time")?.optString("text").orEmpty()
+                val dep = clock("departureTime"); val arr = clock("arrivalTime"); if (firstDep == null) firstDep = td.optJSONObject("stopDetails")?.optString("departureTime")
+                val col = line?.optString("color")?.takeIf { it.startsWith("#") }?.let { try { android.graphics.Color.parseColor(it) } catch (_: Exception) { 0 } } ?: 0
+                legs += TLeg(true, (line?.optString("nameShort")?.ifBlank { line.optString("name") }).orEmpty(), veh?.optString("type").orEmpty(),
+                    col, td.optJSONObject("stopDetails")?.optJSONObject("departureStop")?.optString("name").orEmpty(), td.optJSONObject("stopDetails")?.optJSONObject("arrivalStop")?.optString("name").orEmpty(),
+                    dep, arr, td.optString("headsign"), td.optInt("stopCount"), 0.0, sec(s, "staticDuration")) }
+        }
+        if (legs.none { it.transit }) return@mapNotNull null
+        val starts = firstDep?.let { try { (java.time.Instant.parse(it).toEpochMilli() - System.currentTimeMillis()) / 60000 } catch (_: Exception) { -1L } } ?: -1L
+        Transit(legs.firstOrNull { it.transit }?.dep.orEmpty(), legs.lastOrNull { it.transit }?.arr.orEmpty(), sec(r, "duration"), starts, legs, pts)
+    }.sortedBy { it.seconds }.take(5)
 }
 
 /** Google und TomTom nebeneinander: gleiche Strecke wird zu einem Vorschlag mit beiden Fahrzeiten. */

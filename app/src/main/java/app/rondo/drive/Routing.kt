@@ -29,7 +29,7 @@ internal fun JSONArray?.strs(): List<String> = if (this == null) emptyList() els
 /** Routen: TomTom mit Verkehr (zwei Schnittstellen), sonst der freie Dienst von FOSSGIS auf Basis von OpenStreetMap. */
 object Routing {
     private const val TT = "https://api.tomtom.com"
-    private const val OSRM = "https://routing.openstreetmap.de/routed-car/route/v1/driving/"
+    private const val OSRM = "https://routing.openstreetmap.de/routed-%s/route/v1/driving/"
     @Volatile var kind = 0; private set    // 1 = bisherige, 2 = neuere TomTom-Schnittstelle; je nach Schlüssel
 
     /** Farbige Verkehrslage als Kartenkacheln, passend zur Art des Schlüssels. */
@@ -114,10 +114,13 @@ object Routing {
     }
 
     // ------------------------------------------------------------------ freier Dienst
-    private fun osrm(via: List<P>, more: Boolean, halts: Boolean = false): List<Route> {
-        val u = OSRM + via.joinToString(";") { "%.6f,%.6f".format(java.util.Locale.US, it.lon, it.lat) } + "?overview=full&geometries=geojson&steps=true&alternatives=" + more
+    private fun osrm(via: List<P>, more: Boolean, halts: Boolean = false, profile: String = "car"): List<Route> {
+        val u = OSRM.format(profile) + via.joinToString(";") { "%.6f,%.6f".format(java.util.Locale.US, it.lon, it.lat) } + "?overview=full&geometries=geojson&steps=true&alternatives=" + more
         return parseOsrm(Net.text(Request.Builder().url(u).build()), halts)
     }
+
+    /** Fahrrad- oder Fußroute über den freien OpenStreetMap-Dienst. mode: 1 = Rad, 2 = zu Fuß. */
+    fun trip(from: P, to: P, mode: Int): Route = osrm(listOf(from, to), false, false, if (mode == 2) "foot" else "bike").first()
 
     /** Freie Route genau entlang dieser Punkte. */
     fun along(via: List<P>) = osrm(via, false).first()

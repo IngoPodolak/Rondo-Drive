@@ -90,7 +90,8 @@ class MapHost(private val c: Context, phone: Boolean, private var night: Boolean
             if (Store.traffic && Store.tomtom.isNotBlank()) { s.addSource(org.maplibre.android.style.sources.RasterSource("flow", org.maplibre.android.style.sources.TileSet("2.2.0", Routing.flow(Store.tomtom)).apply { minZoom = 5f }, 512))
                 val l = org.maplibre.android.style.layers.RasterLayer("flow", "flow").withProperties(rasterOpacity(.8f)); val o = over; if (o != null) s.addLayerAbove(l, o) else s.addLayer(l); over = "flow" }
             buildPoi(s)?.let { l -> val o = over; if (o != null) s.addLayerAbove(l, o) else s.addLayer(l); over = "poi-rondo" }
-            for (id in listOf("alt", "way", "jam", "pins", "me")) s.addSource(GeoJsonSource(id))
+            for (id in listOf("alt", "way", "jam", "trace", "pins", "me")) s.addSource(GeoJsonSource(id))
+            put(LineLayer("trace", "trace").withProperties(lineColor("#6a4ad8"), lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, 5f), Expression.stop(17, 11f))), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND), lineDasharray(arrayOf(1.4f, 1.1f))))
             put(LineLayer("alt", "alt").withProperties(lineColor(if (dark) "#5a7397" else "#8aa9cf"), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
             val w = { a: Float, b: Float -> lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, a), Expression.stop(17, b))) }
             put(LineLayer("way-g", "way").withProperties(lineColor(if (dark) "#0b2a5c" else "#0f4aa8"), w(8f, 24f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
@@ -131,6 +132,9 @@ class MapHost(private val c: Context, phone: Boolean, private var night: Boolean
         mine?.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE)) }
     /** Nach Umschalten in „Aussehen“ die POIs ein- oder ausblenden. */
     fun pois() { style?.let { applyPois(it) } }
+
+    /** Eine ÖPNV-Verbindung als gestrichelte Linie zeigen (oder mit null wieder entfernen). */
+    fun trace(pts: List<P>?) { src("trace")?.setGeoJson(if (pts == null || pts.size < 2) FeatureCollection.fromFeatures(emptyList()) else FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(LineString.fromLngLats(pts.map { Point.fromLngLat(it.lon, it.lat) }))))); if (pts != null && pts.size > 1) show(pts) }
 
     private fun src(id: String) = style?.getSourceAs<GeoJsonSource>(id)
     private fun line(r: Route, a: Double = 0.0, b: Double = r.length) = LineString.fromLngLats(r.part(a, b).map { Point.fromLngLat(it.lon, it.lat) })
