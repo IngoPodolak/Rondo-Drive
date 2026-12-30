@@ -108,12 +108,15 @@ class MapHost(private val c: Context, phone: Boolean, private var night: Boolean
         Drive.fix?.let { f -> val n = Drive.now; go(if (n != null && !n.off) f.copy(at = n.at, bearing = n.bearing) else f) }
     }
     private fun draw() {
-        val o = Drive.options; val r = Drive.route ?: o.getOrNull(Drive.pick)
-        src("alt")?.setGeoJson(FeatureCollection.fromFeatures(o.filter { it !== r }.map { Feature.fromGeometry(line(it)) }))
+        val o = Drive.options; val others = Drive.others; val r = Drive.route ?: o.getOrNull(Drive.pick)
+        val alt = (if (others.isNotEmpty()) others else o).filter { it !== r }
+        src("alt")?.setGeoJson(FeatureCollection.fromFeatures(alt.map { Feature.fromGeometry(line(it)) }))
         src("way")?.setGeoJson(FeatureCollection.fromFeatures(if (r == null) emptyList() else listOf(Feature.fromGeometry(line(r)))))
         src("jam")?.setGeoJson(FeatureCollection.fromFeatures(r?.jams?.filter { it.level > 0 && it.to > it.from }?.map { j -> Feature.fromGeometry(line(r, j.from, j.to)).apply { addStringProperty("c", if (j.level >= 3) "#e5473f" else "#f2a33a") } } ?: emptyList()))
         if (o.isNotEmpty() && r != null) { follow = false; glide?.cancel()
             frame(o.flatMap { it.pts })
+        } else if (others.isNotEmpty() && r != null) { follow = false; glide?.cancel()
+            frame((others + r).flatMap { it.pts })
         } else if (Drive.guide != null) { if (Store.look == Look.ROUTE) whole() else follow = true }
     }
     private fun frame(l: List<P>) { if (l.size < 2) return; val b = LatLngBounds.Builder(); l.forEachIndexed { i, p -> if (i % 5 == 0 || i == l.size - 1) b.include(LatLng(p.lat, p.lon)) }

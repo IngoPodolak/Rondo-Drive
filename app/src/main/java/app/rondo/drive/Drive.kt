@@ -177,8 +177,8 @@ object Drive {
         } catch (_: Exception) { } }
     }
     fun seek() { val f = fix ?: return; val to = target ?: return; val old = guide ?: return; note = "Andere Routen werden gesucht"; tell()
-        net.execute { try { val l = Best.find(f.at, to.at, f.bearing.toInt(), 2, stops.map { it.at }); ui { if (guide === old) { if (l.size > 1) others = l else note = "Es gibt gerade keine andere Route"; tell() } } } catch (_: Exception) { ui { note = "Andere Routen lassen sich gerade nicht laden"; tell() } } } }
-    fun take(r: Route?) { others = emptyList(); if (r != null && guide != null) { guide = Guide(r); faster = null; fresh++; fix?.let { step(it) } } else tell() }
+        net.execute { try { val l = Best.find(f.at, to.at, f.bearing.toInt(), 2, stops.map { it.at }); ui { if (guide === old) { if (l.size > 1) { others = l; fresh++ } else note = "Es gibt gerade keine andere Route"; tell() } } } catch (_: Exception) { ui { note = "Andere Routen lassen sich gerade nicht laden"; tell() } } } }
+    fun take(r: Route?) { others = emptyList(); if (r != null && guide != null) { guide = Guide(r); faster = null; fresh++; fix?.let { step(it) } } else { fresh++; tell() } }
     fun takeFaster() { faster?.let { guide = Guide(it.first); fresh++ }; faster = null; tell() }
     fun leaveFaster() { faster = null; tell() }
     fun said() { note = "" }

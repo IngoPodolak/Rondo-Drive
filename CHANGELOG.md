@@ -1,3 +1,6 @@
+## 0.3.18
+- „Andere Routen“ während der Fahrt werden jetzt als Linien auf der Karte angezeigt; die Karte zoomt heraus, bis du eine auswählst oder schließt
+
 ## 0.3.17
 - Ortskarte: eigener „Fotos“-Eintrag öffnet die Galerie als Raster zum Durchblättern (wie bei Google Maps)
 
