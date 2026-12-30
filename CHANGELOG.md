@@ -1,3 +1,6 @@
+## 0.3.13
+- Home-Assistant-Login: lokale IP wird jetzt richtig als http://…:8123 geöffnet (vorher https ohne Port → SSL-Fehler); Domain weiter als https; Hinweis in den Einstellungen
+
 ## 0.3.12
 - „Zentrieren“-Button in der Startansicht saß auf der unteren Tab-Leiste – sitzt jetzt sauber darüber
 
