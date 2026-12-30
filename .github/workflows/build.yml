@@ -1,0 +1,79 @@
+name: Bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Eigener Signaturschlüssel (optional, sonst der feste im Repo)
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$PW" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "RP_KEYSTORE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+            echo "RP_KEYSTORE_PW=$PW" >> "$GITHUB_ENV"
+          fi
+      - name: Prüfen und bauen
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testGithubDebugUnitTest assembleGithubRelease bundlePlayRelease
+          mkdir -p out
+          v=$(grep -oP 'val appVersion = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/github/release/*.apk "out/RondoDrive-$v.apk"
+          cp app/build/outputs/bundle/playRelease/*.aab "out/RondoDrive-$v-play.aab"
+          awk "/^## $v/{f=1;next} /^## /{f=0} f" CHANGELOG.md | sed 's/^- /• /' > notes.txt
+          jq -n --arg v "$v" --arg f "RondoDrive-$v.apk" --arg s "$(sha256sum "out/RondoDrive-$v.apk" | cut -d' ' -f1)" --rawfile n notes.txt '{version:$v,file:$f,sha256:$s,notes:($n|rtrimstr("\n"))}' > out/version.json
+      - uses: actions/upload-artifact@v4
+        with: { name: RondoDrive, path: out/ }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Vorschau, path: app/build/preview, if-no-files-found: ignore }
+      - name: Ablage im Zweig ablage
+        if: success()
+        run: |
+          mkdir -p /tmp/a && cp -r $GITHUB_WORKSPACE/out $GITHUB_WORKSPACE/app/build/preview /tmp/a/ 2>/dev/null; cd /tmp/a && find . -name '*.aab' -delete
+          git init -q -b x . && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm "Ablage"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" x:refs/heads/ablage
+
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: KVM freigeben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Emulator, path: shots, if-no-files-found: ignore }
+      - name: Ablage im Zweig ablage-emulator
+        if: always()
+        run: |
+          mkdir -p /tmp/a && cp -r $GITHUB_WORKSPACE/shots /tmp/a/ 2>/dev/null; cd /tmp/a && find . -name '*.aab' -delete
+          git init -q -b x . && git -c user.name=ci -c user.email=ci@example.com add -A && git -c user.name=ci -c user.email=ci@example.com commit -qm "Ablage"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" x:refs/heads/ablage-emulator
