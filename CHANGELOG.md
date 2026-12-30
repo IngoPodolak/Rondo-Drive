@@ -1,3 +1,6 @@
+## 0.3.14
+- TomTom-„Schlüssel holen“ zeigt jetzt auf MyTomTom (my.tomtom.com/keys); altes Entwicklerportal wurde abgelöst. TomTom bleibt optional.
+
 ## 0.3.13
 - Home-Assistant-Login: lokale IP wird jetzt als http geöffnet (vorher https ohne Port → SSL-Fehler); Port so wie eingegeben (Standard 80, z. B. :8123 anhängen); Domain weiter als https
 
