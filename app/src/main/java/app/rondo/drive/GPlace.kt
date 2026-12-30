@@ -36,6 +36,27 @@ object GPlace {
 
     private const val FIELDS = "places.rating,places.userRatingCount,places.priceLevel,places.editorialSummary,places.internationalPhoneNumber,places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.currentOpeningHours,places.regularOpeningHours,places.reviews,places.photos,places.outdoorSeating,places.dineIn,places.takeout,places.delivery,places.reservable,places.servesVegetarianFood,places.accessibilityOptions"
 
+    /** Testet den Schlüssel gegen die Places API (New). "" = ok, sonst ein verständlicher Grund. Nicht im Hauptthread. */
+    fun test(apiKey: String): String = try {
+        val body = JSONObject().put("textQuery", "Café").put("maxResultCount", 1).put("languageCode", "de")
+        val req = Request.Builder().url("$U/places:searchText").addHeader("X-Goog-Api-Key", apiKey).addHeader("X-Goog-FieldMask", "places.id")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        Net.http.newCall(req).execute().use { r ->
+            val t = r.body?.string() ?: ""
+            if (r.isSuccessful) "" else {
+                val m = try { JSONObject(t).optJSONObject("error")?.optString("message") ?: "" } catch (_: Exception) { "" }
+                when {
+                    m.contains("not enabled", true) || m.contains("disabled", true) || m.contains("SERVICE_DISABLED", true) -> "Places API (New) ist nicht aktiviert"
+                    m.contains("billing", true) -> "Für das Google-Projekt fehlt ein Zahlungskonto"
+                    m.contains("API key not valid", true) || m.contains("API_KEY_INVALID", true) -> "Der Schlüssel ist ungültig"
+                    m.contains("referer", true) || m.contains("restrictions", true) -> "Der Schlüssel ist eingeschränkt (Anwendungs-/API-Beschränkung prüfen)"
+                    m.isNotEmpty() -> "Google: ${m.take(120)}"
+                    else -> "Places-Fehler ${r.code}"
+                }
+            }
+        }
+    } catch (_: Exception) { "Places API gerade nicht erreichbar" }
+
     /** Nicht im Hauptthread aufrufen. Null = kein Schlüssel, kein Treffer oder nicht erreichbar. */
     fun load(p: Place): Info? {
         if (!on || p.name.isBlank() || p.name == "Punkt auf der Karte") return null

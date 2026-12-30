@@ -1,3 +1,6 @@
+## 0.3.16
+- Google „Prüfen“ testet jetzt auch die Fotos/Infos (Places API New) und sagt genau, was fehlt (z. B. „Places API (New) nicht aktiviert“ oder „Zahlungskonto fehlt“)
+
 ## 0.3.15
 - Ortsinfos/Fotos von Google auf die neue „Places API (New)“ umgestellt (die alte Places API funktioniert für neue Schlüssel nicht mehr). In den Einstellungen Link und Hinweis angepasst: in der Google Cloud Console die „Places API (New)“ aktivieren.
 
