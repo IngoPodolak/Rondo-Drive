@@ -2,6 +2,7 @@ package app.rondo.drive
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
@@ -88,6 +89,7 @@ class MapHost(private val c: Context, phone: Boolean, private var night: Boolean
             fun put(l: LineLayer) { val o = over; if (o != null) s.addLayerAbove(l, o) else s.addLayer(l); over = l.id }
             if (Store.traffic && Store.tomtom.isNotBlank()) { s.addSource(org.maplibre.android.style.sources.RasterSource("flow", org.maplibre.android.style.sources.TileSet("2.2.0", Routing.flow(Store.tomtom)).apply { minZoom = 5f }, 512))
                 val l = org.maplibre.android.style.layers.RasterLayer("flow", "flow").withProperties(rasterOpacity(.8f)); val o = over; if (o != null) s.addLayerAbove(l, o) else s.addLayer(l); over = "flow" }
+            buildPoi(s)?.let { l -> val o = over; if (o != null) s.addLayerAbove(l, o) else s.addLayer(l); over = "poi-rondo" }
             for (id in listOf("alt", "way", "jam", "pins", "me")) s.addSource(GeoJsonSource(id))
             put(LineLayer("alt", "alt").withProperties(lineColor(if (dark) "#5a7397" else "#8aa9cf"), lineWidth(7f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
             val w = { a: Float, b: Float -> lineWidth(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, a), Expression.stop(17, b))) }
@@ -96,7 +98,39 @@ class MapHost(private val c: Context, phone: Boolean, private var night: Boolean
             put(LineLayer("jam", "jam").withProperties(lineColor(Expression.get("c")), w(5f, 17f), lineCap(Property.LINE_CAP_BUTT), lineJoin(Property.LINE_JOIN_ROUND)))
             s.addLayer(SymbolLayer("pins", "pins").withProperties(iconImage(Expression.get("i")), iconAllowOverlap(true), iconSize(.7f)))
             s.addImage("me", Art.me()); s.addLayer(SymbolLayer("me", "me").withProperties(iconImage("me"), iconSize(1.35f), iconRotate(Expression.get("b")), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP), iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconAllowOverlap(true), iconIgnorePlacement(true)))
+            applyPois(s)
             style = s; seen = -1; pins = ""; from = null; changed() } }
+
+    /** POIs aus den freien Kartendaten mit eigenen Kategorie-Symbolen und Kettennamen. */
+    private val POI_CATS = linkedMapOf(
+        "fuel" to "fuel",
+        "restaurant" to "food", "fast_food" to "food", "bar" to "food", "pub" to "food", "food_court" to "food", "cafe" to "cafe",
+        "supermarket" to "market", "grocery" to "market", "greengrocer" to "market", "convenience" to "market", "bakery" to "market",
+        "clothing_store" to "shop", "department_store" to "shop", "shop" to "shop", "mall" to "shop", "marketplace" to "shop", "gift" to "shop",
+        "pharmacy" to "pharma", "hospital" to "pharma", "doctors" to "pharma",
+        "parking" to "park")
+    private fun buildPoi(s: Style): SymbolLayer? {
+        val base = s.layers.firstOrNull { it is SymbolLayer && (it as SymbolLayer).sourceLayer == "poi" } as? SymbolLayer ?: return null
+        val vsrc = base.sourceId ?: return null
+        for (cat in POI_CATS.values.toSet()) if (s.getImage("poi-$cat") == null) s.addImage("poi-$cat", Art.poi(cat))
+        if (s.getImage("poi-none") == null) s.addImage("poi-none", Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+        val icon = ArrayList<Expression>(); POI_CATS.forEach { (c, cat) -> icon.add(Expression.literal(c)); icon.add(Expression.literal("poi-$cat")) }; icon.add(Expression.literal("poi-none"))
+        val filt = ArrayList<Expression>(); POI_CATS.keys.forEach { filt.add(Expression.literal(it)); filt.add(Expression.literal(true)) }; filt.add(Expression.literal(false))
+        val l = SymbolLayer("poi-rondo", vsrc); l.setSourceLayer("poi"); l.minZoom = 13.5f
+        l.setProperties(iconImage(Expression.match(Expression.get("class"), *icon.toTypedArray())),
+            iconSize(Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(14, .55f), Expression.stop(17, .95f))),
+            iconAllowOverlap(false), iconOptional(true), iconPadding(2f),
+            textField(Expression.get("name")), textSize(11.5f), textFont(arrayOf("Noto Sans Regular")),
+            textColor(if (dark) "#e7edf6" else "#1a2230"), textHaloColor(if (dark) "#0c1119" else "#ffffff"), textHaloWidth(1.4f),
+            textAnchor(Property.TEXT_ANCHOR_TOP), textOffset(arrayOf(0f, 1.15f)), textOptional(true), textMaxWidth(7f), textAllowOverlap(false))
+        l.setFilter(Expression.match(Expression.get("class"), *filt.toTypedArray()))
+        return l
+    }
+    private fun applyPois(s: Style) { val on = Store.flag("m.poi"); val mine = s.getLayer("poi-rondo")
+        for (l in s.layers) if (l is SymbolLayer && l.id.startsWith("poi") && l.id != "poi-rondo") l.setProperties(visibility(if (mine != null || !on) Property.NONE else Property.VISIBLE))
+        mine?.setProperties(visibility(if (on) Property.VISIBLE else Property.NONE)) }
+    /** Nach Umschalten in „Aussehen“ die POIs ein- oder ausblenden. */
+    fun pois() { style?.let { applyPois(it) } }
 
     private fun src(id: String) = style?.getSourceAs<GeoJsonSource>(id)
     private fun line(r: Route, a: Double = 0.0, b: Double = r.length) = LineString.fromLngLats(r.part(a, b).map { Point.fromLngLat(it.lon, it.lat) })

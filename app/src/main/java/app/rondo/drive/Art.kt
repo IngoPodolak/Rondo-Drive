@@ -148,4 +148,34 @@ object Art {
         c.drawPath(p(1f), paint(Color.WHITE).apply { setShadowLayer(3 * u, 0f, u, 0x99000000.toInt()) }); c.drawPath(p(.72f), paint(0xFF2F7BF0.toInt())); return b }
     val TINTS = intArrayOf(0xFFD2557F.toInt(), 0xFFE08A2C.toInt(), 0xFF2F9E8F.toInt(), 0xFF8C6BF0.toInt(), 0xFF3F8CFF.toInt(), 0xFF2FAE66.toInt())
     fun tint(s: String) = TINTS[(s.hashCode() and 0x7fffffff) % TINTS.size]
+
+    /** Farbe je POI-Kategorie. */
+    fun poiColor(cat: String) = when (cat) {
+        "fuel" -> 0xFFE08A2C; "food" -> 0xFFE5473F; "cafe" -> 0xFF8A5A2B; "market" -> 0xFF2FAE66
+        "shop" -> 0xFF3F8CFF; "pharma" -> 0xFF2F9E8F; "park" -> 0xFF5A7397; else -> 0xFF6B7687
+    }.toInt()
+
+    /** Runder farbiger Knopf mit eigenem, weißem Kategorie-Symbol für POIs auf der Karte (wie bei Google Maps). */
+    fun poi(cat: String, s: Int = 76): Bitmap {
+        val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888); val c = Canvas(b); val u = s / 24f; val m = s / 2f; val col = poiColor(cat)
+        c.drawCircle(m, m, m * .9f, paint(Color.WHITE).apply { setShadowLayer(s * .06f, 0f, s * .02f, 0x66000000) })
+        c.drawCircle(m, m, m * .78f, paint(col))
+        val w = paint(Color.WHITE); val st = paint(Color.WHITE, 2f * u); val hole = paint(col)
+        when (cat) {
+            "pharma" -> { c.drawRoundRect(RectF(10.6f * u, 6.6f * u, 13.4f * u, 17.4f * u), u, u, w); c.drawRoundRect(RectF(6.6f * u, 10.6f * u, 17.4f * u, 13.4f * u), u, u, w) }
+            "park" -> { val t = text(Color.WHITE, 13f * u); t.textAlign = Paint.Align.CENTER; c.drawText("P", m, m + 4.7f * u, t) }
+            "cafe" -> { val body = Path().apply { moveTo(7.6f * u, 8.6f * u); lineTo(15.4f * u, 8.6f * u); lineTo(14.2f * u, 17.4f * u); lineTo(8.8f * u, 17.4f * u); close() }
+                c.drawPath(body, w); c.drawArc(RectF(14.6f * u, 9f * u, 18.6f * u, 13.6f * u), -70f, 180f, false, st) }
+            "fuel" -> { c.drawRoundRect(RectF(7f * u, 6f * u, 13f * u, 18.4f * u), 1.3f * u, 1.3f * u, w); c.drawRect(RectF(8.5f * u, 8f * u, 11.5f * u, 11f * u), hole)
+                c.drawLine(13f * u, 9.4f * u, 15.6f * u, 9.4f * u, st); c.drawLine(15.6f * u, 9.4f * u, 15.6f * u, 14f * u, st); c.drawCircle(15.6f * u, 15.4f * u, 1.5f * u, w) }
+            "market" -> { c.drawLine(5.4f * u, 7f * u, 7.4f * u, 7f * u, st); c.drawLine(7.4f * u, 7f * u, 9f * u, 14.6f * u, st)
+                val basket = Path().apply { moveTo(8f * u, 9f * u); lineTo(18f * u, 9f * u); lineTo(16.4f * u, 14.6f * u); lineTo(9.2f * u, 14.6f * u); close() }
+                c.drawPath(basket, w); c.drawCircle(10.6f * u, 17f * u, 1.3f * u, w); c.drawCircle(15.6f * u, 17f * u, 1.3f * u, w) }
+            "shop" -> { c.drawRoundRect(RectF(7f * u, 9.4f * u, 17f * u, 18.4f * u), 1.4f * u, 1.4f * u, w); c.drawArc(RectF(9.6f * u, 6f * u, 14.4f * u, 13f * u), 180f, 180f, false, st) }
+            else -> { val stk = paint(Color.WHITE, 1.7f * u)
+                c.drawLine(9f * u, 8f * u, 9f * u, 16.6f * u, stk); c.drawLine(7.8f * u, 6.4f * u, 7.8f * u, 9.2f * u, stk); c.drawLine(10.2f * u, 6.4f * u, 10.2f * u, 9.2f * u, stk)
+                c.drawLine(15f * u, 8f * u, 15f * u, 16.6f * u, stk); c.drawPath(Path().apply { moveTo(15f * u, 6.4f * u); lineTo(16.3f * u, 7.6f * u); lineTo(15f * u, 11f * u); close() }, w) }
+        }
+        return b
+    }
 }
