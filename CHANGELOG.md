@@ -1,3 +1,6 @@
+## 0.3.11
+- Einstellungen → Konten: „Schlüssel holen“ für TomTom (Entwicklerportal) und direkter Link zum Aktivieren der Places API bei Google, plus kurze Hinweise, wo man den Schlüssel bekommt
+
 ## 0.3.10
 - Einstellungen: Tastatur blieb beim Tippen in die Schlüssel-/Login-Felder (Google, TomTom, Home Assistant) nicht offen – behoben (Seite baut sich beim Öffnen der Tastatur nicht mehr neu auf)
 
