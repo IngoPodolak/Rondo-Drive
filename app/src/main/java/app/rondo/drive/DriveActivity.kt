@@ -36,7 +36,7 @@ class DriveActivity : Ui(), Drive.View {
     private var place: Place? = null; private var about: About? = null
     private var near: Near.Sort? = null; private var hits: List<Place>? = null
     private var stopSort: Stops.Sort? = null; private var halts: List<Halt>? = null
-    private class About(var eta: Route? = null, var near: Near.Around? = null)
+    private class About(var eta: Route? = null, var near: Near.Around? = null, var g: GPlace.Info? = null)
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); edge(); colors(); root = FrameLayout(this); host = MapHost(this, true, night()); root.addView(host.view)
@@ -156,7 +156,7 @@ class DriveActivity : Ui(), Drive.View {
         val pill = row(icon(R.drawable.ic_back, 24).lp(46, 46).pad(11).apply { contentDescription = "Zurück"; tap(23) { finding = false; keys(false); changed() } }, e.fill(4, 4), icon(R.drawable.ic_mic, 24).lp(46, 46).pad(11).apply { contentDescription = "Sprechen"; tap(23) { speak() } }).apply { background = shape(card, px(29).toFloat()).apply { setStroke(px(2), acc) }; pad(6, 0) }.lp(-1, 58)
         full(col(pill, out), false); ideas(out, w); var turn = 0
         fun ask(s: String) { val n = ++turn; if (s.length < 3) { ideas(out, w); return }; root.postDelayed({ if (n == turn && finding) Drive.back { val l = try { Places.search(s, Drive.fix?.at) } catch (_: Exception) { null }; Drive.ui { if (n == turn && finding) { out.removeAllViews(); out.addView(h2("Vorschläge")); if (l.isNullOrEmpty()) out.addView(text(if (l == null) "Die Suche ist gerade nicht erreichbar" else "Nichts gefunden", 15f, false, dim)) else out.addView(group(card, *l.map { p -> spot(p, R.drawable.ic_pin, BLUE) }.toTypedArray())) } } } }, 350) }
-        e.typed { ask(it) }; e.setOnEditorActionListener { _, _, _ -> keys(false); ask(e.text.toString().trim()); true }; e.requestFocus(); if (q.isEmpty()) root.postDelayed({ if (finding) keys(true) }, 250) else ask(q)
+        e.typed { ask(it) }; e.setOnEditorActionListener { _, _, _ -> keys(false); val t = e.text.toString().trim(); if (want.isEmpty()) commitSearch(t) else ask(t); true }; e.requestFocus(); if (q.isEmpty()) root.postDelayed({ if (finding) keys(true) }, 250) else ask(q)
     }
     private fun ideas(out: LinearLayout, w: String) { out.removeAllViews()
         if (w.isEmpty()) out.addView(grid(4, 10, Near.ALL.map { s -> tile(s.name, s.icon, s.color) { nearby(s) } } + tile("Freunde", R.drawable.ic_people, PINK) { keys(false); go(3) } + tile("Gemerkt", R.drawable.ic_bookmark, SLATE) { keys(false); go(3) }).lp(t = 18))
@@ -209,16 +209,54 @@ class DriveActivity : Ui(), Drive.View {
     private fun open(p: Place) { place = p; finding = false; tab = 0; val a = About(); about = a; host.chosen = p; drawn = ""; changed(); val f = Drive.fix
         if (p.name == "Punkt auf der Karte" || p.sub.isEmpty()) Drive.back { val w = try { Places.what(p.at) } catch (_: Exception) { null }; Drive.ui { if (w != null && about === a) { place = if (p.name == "Punkt auf der Karte") w.copy(more = p.more) else p.copy(sub = listOf(w.name.takeIf { it != p.name } ?: "", w.sub).filter { it.isNotEmpty() }.joinToString(", ")); changed() } } }
         if (f != null) Drive.back { val r = try { Best.find(f.at, p.at, null, 0).first() } catch (_: Exception) { null }; Drive.ui { if (about === a) { a.eta = r; changed() } } }
-        Drive.back { val n = try { Near.around(p) } catch (_: Exception) { null }; Drive.ui { if (about === a) { a.near = n; changed() } } } }
-    private fun placeSheet(p: Place) { val a = about; val more = (a?.near?.more ?: emptyMap()) + p.more; val h = more["hours"]?.let { Near.hours(it) }; val fav = Store.fav(p)
+        Drive.back { val n = try { Near.around(p) } catch (_: Exception) { null }; Drive.ui { if (about === a) { a.near = n; changed() } } }
+        if (GPlace.on) Drive.back { val g = try { GPlace.load(p) } catch (_: Exception) { null }; Drive.ui { if (about === a && g != null) { a.g = g; changed() } } } }
+    private val STAR = 0xFFFFC24B.toInt()
+    private val searchSort = Near.Sort("Ergebnisse", R.drawable.ic_search, 0xFF2E7BFF.toInt(), emptyList())
+    private fun placeSheet(p: Place) { val a = about; val g = a?.g; val more = (a?.near?.more ?: emptyMap()) + p.more; val h = more["hours"]?.let { Near.hours(it) }; val fav = Store.fav(p); val mine = Store.myRate(p); val phone = more["phone"].orEmpty().ifEmpty { g?.phone.orEmpty() }
         fun walk(x: Place) = "${maxOf(1, Math.round(Geo.dist(p.at, x.at) * 1.3 / 75))} min zu Fuß" + (x.more["info"]?.let { ", $it" } ?: "")
-        val chips = listOfNotNull(h?.let { (o, t) -> chip(t, R.drawable.ic_clock, if (o) GREEN else RED, tint(if (o) GREEN else RED, 0x26), 0) }, a?.eta?.let { chip(Units.dist(it.length, Drive.imperial), R.drawable.ic_car, dim, card2, 0) }, p.more["info"]?.let { chip(it, R.drawable.ic_info, dim, card2, 0) })
+        val strip = g?.photos?.takeIf { it.isNotEmpty() }?.let { ph -> side(*ph.take(8).mapIndexed { i, ref -> pic(GPlace.photoUrl(ref, 500), 128, 16, R.drawable.ic_camera, card2).lp(if (i == 0) 190 else 128, 128, r = 8).apply { tap(16) { photosPage(g) } } }.toTypedArray()).lp(t = 2, b = 4) }
+        val rating = g?.takeIf { it.rating > 0 }?.let { row(icon(R.drawable.ic_star, 18, STAR).lp(18, 18, r = 6), text("%.1f".format(java.util.Locale.GERMANY, it.rating), 15f, true), text("  (${it.count})" + (GPlace.priceText(it.price).takeIf { s -> s.isNotEmpty() }?.let { s -> "  ·  $s" } ?: ""), 13f, false, dim), View(this).fill(), text("Bewertungen ›", 13f, true, acc).apply { tap(10) { reviewsPage(g, p) } }).lp(t = 8) }
+        val summary = g?.summary?.takeIf { it.isNotBlank() }?.let { text(it, 14f, false, ink, 3).lp(t = 8) }
+        val ohours = g?.openNow?.let { it to if (it) "Geöffnet" else "Geschlossen" } ?: h
+        val chips = listOfNotNull(ohours?.let { (o, t) -> chip(t, R.drawable.ic_clock, if (o) GREEN else RED, tint(if (o) GREEN else RED, 0x26), 0) }, a?.eta?.let { chip(Units.dist(it.length, Drive.imperial), R.drawable.ic_car, dim, card2, 0) }, p.more["info"]?.let { chip(it, R.drawable.ic_info, dim, card2, 0) })
+        val attrs = g?.attrs?.takeIf { it.isNotEmpty() }?.let { side(*it.map { s -> chip(s, R.drawable.ic_check, TEAL, card2, 0) }.toTypedArray()).lp(t = 8) }
         val main = if (Drive.guide != null) btn("Als Stopp", R.drawable.ic_stop_add, acc) { place = null; host.chosen = null; near = null; stopSort = null; Drive.addStop(p); host.center(); changed() } else btn(a?.eta?.let { "${Units.time(it.seconds)}, los" } ?: "Route", R.drawable.ic_nav, acc) { place = null; host.chosen = null; near = null; hits = null; host.spots = emptyList(); Drive.plan(p) }
-        val rows = listOfNotNull(p.more["dkv"]?.let { d -> line(R.drawable.ic_fuel, if (d == "app") "Bezahlen mit DKV APP&GO" else Dkv.say(d), if (d == "app") "Öffnet die DKV App an dieser Tankstelle. Dort Zapfsäule wählen und freigeben, danach fragt Rondo Drive nach." else "Tankkarte bereithalten, sicher zeigt es die DKV App", RED, go()) { if (d == "app") { if (!Dkv.pay(this, p)) dkvMissing() } else if (!Dkv.open(this)) dkvMissing() } }, a?.near?.park?.let { x -> line(R.drawable.ic_parking, x.name, walk(x), BLUE, go()) { open(x) } }, a?.near?.charge?.let { x -> line(R.drawable.ic_charge, x.name, walk(x), GREEN, go()) { open(x) } }, a?.eta?.let { r -> Ha.after(r.length)?.let { x -> line(R.drawable.ic_car, "Akku bei Ankunft", "$x %", SLATE, text(if (x >= 15) "reicht" else "knapp", 15f, true, if (x >= 15) GREEN else RED)) } })
-        panel(col(row(col(text(p.name, 25f, true, lines = 2), if (p.sub.isEmpty()) null else text(p.sub, 15f, false, dim, 2)).fill(0, 10), dot(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_off, if (fav) RED else null, 44, 22, if (fav) "Nicht mehr merken" else "Merken").apply { tap(22) { Store.flip(place!!); changed() } }.lp(44, 44, r = 8), dot(R.drawable.ic_close, null, 44, 22, "Schließen").apply { tap(22) { shut() } }),
-            if (chips.isEmpty()) null else side(*chips.toTypedArray()).lp(t = 12), row(main.fill(0, 10, 54), more["phone"]?.let { n -> btn("", R.drawable.ic_phone) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.filter { it.isDigit() || it == '+' }))) } catch (_: Exception) { } }.lp(54, 54, r = 10).apply { contentDescription = "Anrufen" } }, btn("", R.drawable.ic_share) { share("${p.name}\nhttps://maps.google.com/?q=${p.at.lat},${p.at.lon}") }.lp(54, 54).apply { contentDescription = "Teilen" }).lp(t = 16),
+        val rows = listOfNotNull(
+            mine?.let { (s, t) -> line(R.drawable.ic_star, "Deine Bewertung", (if (s > 0) "★".repeat(s) else "") + (if (t.isNotEmpty()) "  $t" else ""), STAR, go()) { rateDialog(p) } } ?: line(R.drawable.ic_edit, "Bewerten und Notiz", "privat, nur für dich", dim, go()) { rateDialog(p) },
+            g?.website?.takeIf { it.isNotBlank() }?.let { w -> line(R.drawable.ic_web, "Website / Speisekarte", w.removePrefix("https://").removePrefix("http://").trimEnd('/').take(40), PURPLE, go()) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w))) } catch (_: Exception) { } } },
+            p.more["dkv"]?.let { d -> line(R.drawable.ic_fuel, if (d == "app") "Bezahlen mit DKV APP&GO" else Dkv.say(d), if (d == "app") "Öffnet die DKV App an dieser Tankstelle. Dort Zapfsäule wählen und freigeben, danach fragt Rondo Drive nach." else "Tankkarte bereithalten, sicher zeigt es die DKV App", RED, go()) { if (d == "app") { if (!Dkv.pay(this, p)) dkvMissing() } else if (!Dkv.open(this)) dkvMissing() } },
+            a?.near?.park?.let { x -> line(R.drawable.ic_parking, x.name, walk(x), BLUE, go()) { open(x) } },
+            a?.near?.charge?.let { x -> line(R.drawable.ic_charge, x.name, walk(x), GREEN, go()) { open(x) } },
+            a?.eta?.let { r -> Ha.after(r.length)?.let { x -> line(R.drawable.ic_car, "Akku bei Ankunft", "$x %", SLATE, text(if (x >= 15) "reicht" else "knapp", 15f, true, if (x >= 15) GREEN else RED)) } })
+        panel(col(strip,
+            row(col(text(p.name, 25f, true, lines = 2), if (p.sub.isEmpty()) null else text(p.sub, 15f, false, dim, 2)).fill(0, 10), dot(if (fav) R.drawable.ic_heart else R.drawable.ic_heart_off, if (fav) RED else null, 44, 22, if (fav) "Nicht mehr merken" else "Merken").apply { tap(22) { Store.flip(place!!); changed() } }.lp(44, 44, r = 8), dot(R.drawable.ic_close, null, 44, 22, "Schließen").apply { tap(22) { shut() } }),
+            rating, summary,
+            if (chips.isEmpty()) null else side(*chips.toTypedArray()).lp(t = 12), attrs,
+            row(main.fill(0, 10, 54), phone.takeIf { it.isNotEmpty() }?.let { n -> btn("", R.drawable.ic_phone) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.filter { it.isDigit() || it == '+' }))) } catch (_: Exception) { } }.lp(54, 54, r = 10).apply { contentDescription = "Anrufen" } }, btn("", R.drawable.ic_share) { share("${p.name}\nhttps://maps.google.com/?q=${p.at.lat},${p.at.lon}") }.lp(54, 54).apply { contentDescription = "Teilen" }).lp(t = 16),
             if (rows.isEmpty()) null else group(card2, *rows.toTypedArray()).lp(t = 16),
+            g?.let { text(GPlace.CREDIT, 11f, false, dim).lp(t = 10, l = 4) },
             row(btn("Als Zuhause", R.drawable.ic_home, h = 46) { Store.setSpot("home", p); toast("Zuhause ist gespeichert") }.fill(0, 10, 46), btn("Als Büro", R.drawable.ic_work, h = 46) { Store.setSpot("work", p); toast("Büro ist gespeichert") }.fill(0, 0, 46)).lp(t = 14))) }
+    /** Alle Google-Fotos groß untereinander. */
+    private fun photosPage(g: GPlace.Info) = sheet("Fotos", GPlace.CREDIT) { b, _ ->
+        b.addView(scroll(col(*g.photos.map { ref -> ImageView(this).apply { on(card2, 16); clipToOutline = true; setImageResource(R.drawable.ic_camera); imageTintList = android.content.res.ColorStateList.valueOf(dim); val q = px(28); setPadding(q, q, q, q)
+            Pics.get(GPlace.photoUrl(ref, 1000)) { bm -> if (bm != null) { imageTintList = null; setPadding(0, 0, 0, 0); scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) } } }.lp(-1, 210, b = 10) }.toTypedArray()), (root.height * 0.62).toInt().coerceAtLeast(px(360)))) }
+    /** Google-Rezensionen zum Lesen, plus Einstieg zur eigenen, privaten Bewertung. */
+    private fun reviewsPage(g: GPlace.Info, p: Place) = sheet("Bewertungen", "%.1f".format(java.util.Locale.GERMANY, g.rating) + " · ${g.count} · Google") { b, d ->
+        val mine = Store.myRate(p)
+        val own = mine?.let { (s, t) -> line(R.drawable.ic_star, "Deine Bewertung", (if (s > 0) "★".repeat(s) else "") + (if (t.isNotEmpty()) "  $t" else ""), STAR, go()) { d.dismiss(); rateDialog(p) } } ?: line(R.drawable.ic_edit, "Eigene Bewertung hinzufügen", "privat, nur für dich", dim, go()) { d.dismiss(); rateDialog(p) }
+        val cards = g.reviews.map { r -> col(row(text(r.author, 14f, true).fill(), text("★".repeat(r.stars.coerceIn(0, 5)), 13f, false, STAR), text("  ${r.ago}", 12f, false, dim)), text(r.text, 13f, false, ink, 8).lp(t = 4)).apply { on(card2, 18); pad(16) }.lp(b = 10) }
+        b.addView(scroll(col(group(card2, own).lp(b = 12), *cards.toTypedArray(), text(GPlace.CREDIT, 11f, false, dim).lp(t = 2, l = 4)), (root.height * 0.62).toInt().coerceAtLeast(px(360)))) }
+    /** Eigene Bewertung (Sterne) und Notiz, lokal gespeichert. */
+    private fun rateDialog(p: Place) { val cur = Store.myRate(p); val sel = intArrayOf(cur?.first ?: 0)
+        sheet("Deine Bewertung", "${p.name} · nur für dich sichtbar") { b, d ->
+            val note = field("Notiz", cur?.second ?: ""); val stars = row()
+            fun draw() { stars.removeAllViews(); for (i in 1..5) stars.addView(icon(R.drawable.ic_star, 40, if (i <= sel[0]) STAR else tint(ink, 0x30)).lp(50, 50, r = 2).apply { tap(25) { sel[0] = if (sel[0] == i) 0 else i; draw() } }) }
+            draw(); b.addView(stars.lp(t = 6, b = 12)); b.addView(note.lp(-1, -2))
+            b.addView(row(btn("Löschen", 0, card2) { Store.setMyRate(p, 0, ""); d.dismiss(); changed() }.fill(0, 10, 52), btn("Speichern", 0, acc) { Store.setMyRate(p, sel[0], note.text.toString().trim()); d.dismiss(); changed() }.fill(0, 0, 52)).lp(t = 14)) } }
+    /** Freitext-Suche als Pins auf der Karte plus Ergebnisliste (wie Google Maps). */
+    private fun commitSearch(q: String) { if (q.length < 2) return; finding = false; keys(false); tab = 0; place = null; host.chosen = null; near = searchSort; hits = null; host.spots = emptyList(); drawn = ""; changed(); val f = Drive.fix
+        Drive.back { val l = try { Places.search(q, f?.at) } catch (_: Exception) { null }; Drive.ui { if (near === searchSort) { hits = l ?: emptyList(); if (l == null) toast("Die Suche ist gerade nicht erreichbar"); host.spots = hits!!.map { it to searchSort.icon }; if (hits!!.isNotEmpty()) host.show(hits!!.map { it.at } + listOfNotNull(f?.at)); changed() } } } }
     private fun dkvMissing() = ask("DKV App fehlt", "Bezahlen an der Säule geht nur mit der DKV App. Sie ist kostenlos im Play Store.", "Zum Play Store") { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${Dkv.APP}"))) } catch (_: Exception) { } }
     /** Nach dem Bezahlen in der DKV App: Hat es geklappt? Der Status steht in der DKV App unter den Aktivitäten. */
     private fun paid() { val e = Dkv.pending() ?: return

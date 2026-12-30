@@ -1,3 +1,9 @@
+## 0.3.9
+- Ortsansicht wie bei Google Maps: Fotos, Bewertung, Rezensionen, Öffnungszeiten, Website und Ausstattung über Google Places (eigener Schlüssel, mit Google-Hinweis); Lücken aus OpenStreetMap
+- Eigene, private Bewertung mit Sternen und Notiz je Ort
+- Freitext-Suche zeigt die Treffer als Pins auf der Karte mit Ergebnisliste; Ort erst anzeigen, Navigation optional
+- Hinweis: beliebte Zeiten und strukturierte Speisekarte gibt die Google-Places-API nicht her; Speisekarte als Link auf die Website
+
 ## 0.3.8
 - DKV-Anmeldung und Bezahl-/Rechnungsabruf über die ausgelesene DKV-App-Kennung aus dem Build genommen (Dateien liegen als Ablage in app/dkv-login-disabled/)
 - DKV-Tankstellen weiter auf der Karte (OpenStreetMap), Filter für Kraftstoff, DKV und APP&GO, Sprung zum Bezahlen in die offizielle DKV App bleibt

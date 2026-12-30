@@ -52,4 +52,9 @@ object Store {
     fun places(k: String): List<Place> = try { JSONArray(get(k, "[]")).objs().map { Place(it.optString("n"), it.optString("s"), P(it.getDouble("x"), it.getDouble("y"))) } } catch (_: Exception) { emptyList() }
     fun setPlaces(k: String, v: List<Place>) = set(k, JSONArray(v.map { JSONObject().put("n", it.name).put("s", it.sub).put("x", it.at.lon).put("y", it.at.lat) }).toString())
     fun visited(x: Place) = setPlaces("last", (listOf(x) + places("last").filter { Geo.dist(it.at, x.at) > 40 }).take(12))
+
+    /** Eigene, private Bewertung und Notiz zu einem Ort. */
+    private fun rateKey(p: Place) = "rate.${"%.4f".format(java.util.Locale.US, p.at.lat)}.${"%.4f".format(java.util.Locale.US, p.at.lon)}"
+    fun myRate(p: Place): Pair<Int, String>? = get(rateKey(p)).takeIf { it.isNotEmpty() }?.let { try { val j = JSONObject(it); j.optInt("s") to j.optString("t") } catch (_: Exception) { null } }
+    fun setMyRate(p: Place, s: Int, t: String) = set(rateKey(p), if (s <= 0 && t.isBlank()) "" else JSONObject().put("s", s).put("t", t).toString())
 }
