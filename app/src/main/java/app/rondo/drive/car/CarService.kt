@@ -2,7 +2,6 @@ package app.rondo.drive.car
 
 import android.app.Presentation
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
@@ -25,9 +24,8 @@ import app.rondo.drive.Place
 import app.rondo.drive.Places
 
 class CarService : CarAppService() {
-    override fun createHostValidator(): HostValidator =
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
-        else HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    // Eigene Test-App: alle Android-Auto-Hosts zulassen, damit die App in jedem Auto läuft (nicht nur bei den Standard-Signaturen).
+    override fun createHostValidator(): HostValidator = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
     override fun onCreateSession(): Session = DriveSession()
 }
 

@@ -1,3 +1,6 @@
+## 0.3.5
+- Android Auto: App wird jetzt in jedem Auto angezeigt (alle Hosts zugelassen)
+
 ## 0.3.4
 - Eingebaute Podcasts entfernt (läuft über YouTube Music); dadurch ist Rondo Drive in Android Auto eine reine Navi-App und zeigt die Karte
 
