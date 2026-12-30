@@ -1,0 +1,8 @@
+
+app.rondo.drive.MapTest:...
+
+Time: 237.157
+
+OK (3 tests)
+
+
