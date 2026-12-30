@@ -1,3 +1,8 @@
+## 0.3.8
+- DKV-Anmeldung und Bezahl-/Rechnungsabruf über die ausgelesene DKV-App-Kennung aus dem Build genommen (Dateien liegen als Ablage in app/dkv-login-disabled/)
+- DKV-Tankstellen weiter auf der Karte (OpenStreetMap), Filter für Kraftstoff, DKV und APP&GO, Sprung zum Bezahlen in die offizielle DKV App bleibt
+- Android Auto: Kompatibilität auf Stufe 1 gesenkt, damit die App in mehr Autos im Launcher erscheint
+
 ## 0.3.7
 - DKV-Anmeldung direkt in Rondo Drive (nur die Anmeldeseite von DKV), danach kommt die Tankstellensuche aus der DKV-Suche, mit APP&GO laut DKV; ohne Anmeldung oder bei Störung wie bisher aus OpenStreetMap
 - Tank- und Ladevorgänge sowie Rechnungen öffnen sich als DKV-Seiten in Rondo Drive, angemeldet über das DKV-Konto
