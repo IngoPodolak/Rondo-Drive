@@ -1,3 +1,6 @@
+## 0.3.15
+- Ortsinfos/Fotos von Google auf die neue „Places API (New)“ umgestellt (die alte Places API funktioniert für neue Schlüssel nicht mehr). In den Einstellungen Link und Hinweis angepasst: in der Google Cloud Console die „Places API (New)“ aktivieren.
+
 ## 0.3.14
 - TomTom-„Schlüssel holen“ zeigt jetzt auf MyTomTom (my.tomtom.com/keys); altes Entwicklerportal wurde abgelöst. TomTom bleibt optional.
 

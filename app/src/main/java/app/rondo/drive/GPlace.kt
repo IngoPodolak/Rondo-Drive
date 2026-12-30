@@ -1,17 +1,19 @@
 package app.rondo.drive
 
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
 /**
- * Zusatzinfos zu einem Ort von Google Places (read-only, eigener Schlüssel, mit Google-Hinweis):
+ * Zusatzinfos zu einem Ort von Google Places (New) – read-only, eigener Schlüssel, mit Google-Hinweis:
  * Fotos, Bewertung, Rezensionen, Öffnungszeiten, Telefon, Website, Ausstattung.
- * Braucht die "Places API" im Google-Konto (zusätzlich zur Routes API). Ohne Schlüssel oder ohne
- * Treffer bleibt alles wie bisher aus OpenStreetMap. Google liefert KEINE beliebten Zeiten und keine
- * strukturierte Speisekarte über die API – nur in der Google-Maps-App; das wird hier nicht nachgebaut.
+ * Braucht die "Places API (New)" im Google-Konto (zusätzlich zur Routes API) und ein Zahlungskonto.
+ * Ohne Schlüssel oder ohne Treffer bleibt alles wie bisher aus OpenStreetMap. Beliebte Zeiten und eine
+ * strukturierte Speisekarte liefert die API nicht; das wird nicht nachgebaut.
  */
 object GPlace {
-    private const val U = "https://maps.googleapis.com/maps/api/place"
+    private const val U = "https://places.googleapis.com/v1"
     const val CREDIT = "Fotos, Infos und Bewertungen: Google"
     val on get() = Store.google.isNotBlank()
 
@@ -26,51 +28,57 @@ object GPlace {
         val reviews: List<Review>, val photos: List<String>, val attrs: List<String>
     )
 
-    fun photoUrl(ref: String, w: Int = 800) = "$U/photo?maxwidth=$w&photo_reference=$ref&key=${Store.google}"
+    /** Foto-URL der neuen Places API; name ist die Foto-Ressource "places/XXX/photos/YYY". */
+    fun photoUrl(name: String, w: Int = 800) = "$U/$name/media?maxWidthPx=$w&key=${Store.google}"
     fun priceText(p: Int) = if (p in 1..4) "€".repeat(p) else ""
 
     private fun key(p: Place) = "${p.name}|${"%.3f".format(java.util.Locale.US, p.at.lat)}|${"%.3f".format(java.util.Locale.US, p.at.lon)}"
+
+    private const val FIELDS = "places.rating,places.userRatingCount,places.priceLevel,places.editorialSummary,places.internationalPhoneNumber,places.nationalPhoneNumber,places.websiteUri,places.googleMapsUri,places.currentOpeningHours,places.regularOpeningHours,places.reviews,places.photos,places.outdoorSeating,places.dineIn,places.takeout,places.delivery,places.reservable,places.servesVegetarianFood,places.accessibilityOptions"
 
     /** Nicht im Hauptthread aufrufen. Null = kein Schlüssel, kein Treffer oder nicht erreichbar. */
     fun load(p: Place): Info? {
         if (!on || p.name.isBlank() || p.name == "Punkt auf der Karte") return null
         val k = key(p); cache[k]?.let { return it }; if (k in miss) return null
-        val id = findId(p); if (id == null) { miss += k; return null }
-        val info = details(id); if (info == null) miss += k else cache[k] = info; return info
+        val info = fetch(p); if (info == null) miss += k else cache[k] = info; return info
     }
 
-    private fun findId(p: Place): String? {
-        val q = java.net.URLEncoder.encode(listOf(p.name, p.sub).filter { it.isNotEmpty() }.joinToString(" "), "UTF-8")
-        val u = "$U/findplacefromtext/json?input=$q&inputtype=textquery&fields=place_id&locationbias=point:${p.at.lat},${p.at.lon}&language=de&key=${Store.google}"
-        val j = JSONObject(Net.text(Request.Builder().url(u).build()))
-        if (j.optString("status") != "OK") return null
-        return j.optJSONArray("candidates")?.optJSONObject(0)?.optString("place_id")?.ifBlank { null }
-    }
-
-    private const val FIELDS = "rating,user_ratings_total,price_level,editorial_summary,formatted_phone_number,website,url,opening_hours,reviews,photos,wheelchair_accessible_entrance,serves_vegetarian_food,outdoor_seating,dine_in,takeout,delivery,reservable"
-    private fun details(id: String): Info? {
-        val u = "$U/details/json?place_id=$id&language=de&fields=$FIELDS&key=${Store.google}"
-        val j = JSONObject(Net.text(Request.Builder().url(u).build()))
-        if (j.optString("status") != "OK") return null
-        val r = j.optJSONObject("result") ?: return null
-        val oh = r.optJSONObject("opening_hours")
-        val hours = oh?.optJSONArray("weekday_text")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
-        val openNow = if (oh != null && oh.has("open_now")) oh.optBoolean("open_now") else null
-        val reviews = r.optJSONArray("reviews")?.let { a -> (0 until minOf(5, a.length())).map { i -> val x = a.getJSONObject(i)
-            Review(x.optString("author_name"), x.optInt("rating"), x.optString("text").trim(), x.optString("relative_time_description")) }.filter { it.text.isNotEmpty() } } ?: emptyList()
-        val photos = r.optJSONArray("photos")?.let { a -> (0 until minOf(12, a.length())).mapNotNull { i -> a.getJSONObject(i).optString("photo_reference").ifBlank { null } } } ?: emptyList()
+    private fun fetch(p: Place): Info? {
+        val body = JSONObject()
+            .put("textQuery", listOf(p.name, p.sub).filter { it.isNotEmpty() }.joinToString(" "))
+            .put("maxResultCount", 1).put("languageCode", "de")
+            .put("locationBias", JSONObject().put("circle", JSONObject()
+                .put("center", JSONObject().put("latitude", p.at.lat).put("longitude", p.at.lon))
+                .put("radius", 400.0)))
+        val req = Request.Builder().url("$U/places:searchText")
+            .addHeader("X-Goog-Api-Key", Store.google).addHeader("X-Goog-FieldMask", FIELDS)
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        val r = JSONObject(Net.text(req)).optJSONArray("places")?.optJSONObject(0) ?: return null
+        val cur = r.optJSONObject("currentOpeningHours")
+        val oh = cur ?: r.optJSONObject("regularOpeningHours")
+        val hours = oh?.optJSONArray("weekdayDescriptions")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+        val openNow = cur?.let { if (it.has("openNow")) it.optBoolean("openNow") else null }
+        val reviews = r.optJSONArray("reviews")?.let { a -> (0 until minOf(5, a.length())).mapNotNull { i -> val x = a.getJSONObject(i)
+            val t = (x.optJSONObject("text")?.optString("text") ?: x.optJSONObject("originalText")?.optString("text") ?: "").trim()
+            if (t.isEmpty()) null else Review(x.optJSONObject("authorAttribution")?.optString("displayName") ?: "", x.optInt("rating"), t, x.optString("relativePublishTimeDescription")) } } ?: emptyList()
+        val photos = r.optJSONArray("photos")?.let { a -> (0 until minOf(12, a.length())).mapNotNull { i -> a.getJSONObject(i).optString("name").ifBlank { null } } } ?: emptyList()
+        val acc = r.optJSONObject("accessibilityOptions")
         val attrs = buildList {
-            if (r.optBoolean("outdoor_seating")) add("Draußen sitzen")
-            if (r.optBoolean("dine_in")) add("Vor Ort")
+            if (r.optBoolean("outdoorSeating")) add("Draußen sitzen")
+            if (r.optBoolean("dineIn")) add("Vor Ort")
             if (r.optBoolean("takeout")) add("Mitnehmen")
             if (r.optBoolean("delivery")) add("Lieferung")
             if (r.optBoolean("reservable")) add("Reservierbar")
-            if (r.optBoolean("serves_vegetarian_food")) add("Vegetarisch")
-            if (r.optBoolean("wheelchair_accessible_entrance")) add("Barrierefrei")
+            if (r.optBoolean("servesVegetarianFood")) add("Vegetarisch")
+            if (acc?.optBoolean("wheelchairAccessibleEntrance") == true) add("Barrierefrei")
         }
-        return Info(r.optDouble("rating", 0.0), r.optInt("user_ratings_total"), r.optInt("price_level", -1),
-            r.optJSONObject("editorial_summary")?.optString("overview") ?: "",
-            r.optString("formatted_phone_number"), r.optString("website"), r.optString("url"),
-            openNow, hours, reviews, photos, attrs)
+        val price = when (r.optString("priceLevel")) {
+            "PRICE_LEVEL_INEXPENSIVE" -> 1; "PRICE_LEVEL_MODERATE" -> 2
+            "PRICE_LEVEL_EXPENSIVE" -> 3; "PRICE_LEVEL_VERY_EXPENSIVE" -> 4; else -> -1
+        }
+        return Info(r.optDouble("rating", 0.0), r.optInt("userRatingCount"), price,
+            r.optJSONObject("editorialSummary")?.optString("text") ?: "",
+            r.optString("internationalPhoneNumber").ifBlank { r.optString("nationalPhoneNumber") },
+            r.optString("websiteUri"), r.optString("googleMapsUri"), openNow, hours, reviews, photos, attrs)
     }
 }
