@@ -8,7 +8,7 @@ import org.maplibre.android.MapLibre
 
 class App : Application() {
     override fun onCreate() {
-        super.onCreate(); Store.init(this); Drive.init(this); Pods.init(this)
+        super.onCreate(); Store.init(this); Drive.init(this)
         try { MapLibre.getInstance(this) } catch (_: Throwable) { }    // in Tests ohne Grafikteil
     }
 }

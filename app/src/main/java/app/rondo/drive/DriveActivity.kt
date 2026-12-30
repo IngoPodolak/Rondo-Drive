@@ -2,7 +2,6 @@ package app.rondo.drive
 
 import android.Manifest
 import android.app.Dialog
-import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -23,10 +22,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
-import androidx.media3.common.Player
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import java.time.Instant
 import java.time.ZoneId
 
@@ -41,7 +36,6 @@ class DriveActivity : Ui(), Drive.View {
     private var place: Place? = null; private var about: About? = null
     private var near: Near.Sort? = null; private var hits: List<Place>? = null
     private var stopSort: Stops.Sort? = null; private var halts: List<Halt>? = null
-    private var pods: MediaController? = null; private var fresh: List<Episode>? = null
     private class About(var eta: Route? = null, var near: Near.Around? = null)
 
     override fun onCreate(b: Bundle?) {
@@ -62,8 +56,6 @@ class DriveActivity : Ui(), Drive.View {
         val need = listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).filter { checkSelfPermission(it) != 0 }
         if (need.isNotEmpty() && !still) requestPermissions(need.toTypedArray(), 1)
         Drive.add(this); take(intent); changed(); if (!still) Updater.check(this, false)
-        val f = MediaController.Builder(this, SessionToken(this, ComponentName(this, PodService::class.java))).buildAsync()
-        f.addListener({ try { pods = f.get().also { it.addListener(object : Player.Listener { override fun onEvents(p: Player, e: Player.Events) { if (tab == 2) changed() } }) } } catch (_: Exception) { } }, ContextCompat.getMainExecutor(this))
     }
     private var followed = ""
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, r: IntArray) { Drive.start() }
@@ -85,12 +77,12 @@ class DriveActivity : Ui(), Drive.View {
             @Suppress("DEPRECATION") val screen = windowManager.defaultDisplay.rotation * 90; Drive.compass((Math.toDegrees(o[0].toDouble()) + screen + 360) % 360) }
         override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) { } }
     override fun onStop() { sensor?.unregisterListener(turn); root.removeCallbacks(beat); host.pause(); super.onStop() }
-    override fun onDestroy() { Drive.remove(this); pods?.release(); host.destroy(); super.onDestroy() }
+    override fun onDestroy() { Drive.remove(this); host.destroy(); super.onDestroy() }
     @Deprecated("alt") override fun onBackPressed() { when { finding -> { finding = false; keys(false); changed() }; tab > 0 -> go(0); stopSort != null || near != null || place != null -> shut(); Drive.others.isNotEmpty() -> Drive.take(null); Drive.guide != null -> moveTaskToBack(true); Drive.target != null -> Drive.stop(); else -> @Suppress("DEPRECATION") super.onBackPressed() } }
 
     // ------------------------------------------------------------------ Zustand
     private fun mode() = when { finding -> Mode.FIND; tab > 0 -> Mode.PAGE; place != null -> Mode.PLACE; near != null || stopSort != null -> Mode.NEAR; Drive.guide != null -> Mode.NAV; Drive.target != null -> Mode.ROUTE; else -> Mode.START }
-    private fun go(i: Int) { tab = i; finding = false; if (i == 2) fresh = null; drawn = ""; changed(); if (i == 2) episodes() }
+    private fun go(i: Int) { tab = i; finding = false; drawn = ""; changed() }
     private fun shut() { if (place != null) { place = null; host.chosen = null } else { near = null; hits = null; stopSort = null; halts = null; host.spots = emptyList() }; if (mode() == Mode.START || mode() == Mode.NAV) host.center(); drawn = ""; changed() }
     fun show(t: Int) = go(t)
 
@@ -277,33 +269,21 @@ class DriveActivity : Ui(), Drive.View {
             if (acts.isEmpty()) null else row(*acts.mapIndexed { i, (t, e, c) -> btn(t, 0, c, h = 48) { press(e); toast("$t ausgelöst") }.fill(if (i > 0) 10 else 0, 0, 48) }.toTypedArray()).lp(t = 14)).apply { on(card, 24); pad(18, 16) } }
 
     // ------------------------------------------------------------------ Musik
-    private fun music(): String { val m = Remote.player(this); return "${Remote.allowed(this)}/${m?.let { Remote.title(it) + Remote.playing(it) + (Remote.art(it) != null) }}/${pods?.currentMediaItem?.mediaId}/${pods?.isPlaying}/${pods?.currentPosition?.div(15000)}/${Store.get("yt").hashCode()}/${Store.get("pods").hashCode()}/${fresh?.size}/$loads" }
-    private var loads = 0
-    private fun episodes() { if (Pods.shows().isEmpty()) { fresh = emptyList(); return }; Drive.back { val l = Pods.latest(); Drive.ui { fresh = l; changed() } } }
-    private fun play(e: Episode) { val p = pods ?: return; if (p.currentMediaItem?.mediaId == e.id) { if (p.isPlaying) p.pause() else p.play(); return }; Remote.player(this)?.takeIf { Remote.playing(it) }?.transportControls?.pause(); p.setMediaItem(Pods.item(e), Pods.pos(e.id)); p.prepare(); p.play() }
-    private fun musicPage(): View { val m = Remote.player(this); val p = pods?.takeIf { it.currentMediaItem != null }
+    private fun music(): String { val m = Remote.player(this); return "${Remote.allowed(this)}/${m?.let { Remote.title(it) + Remote.playing(it) + (Remote.art(it) != null) }}/${Store.get("yt").hashCode()}" }
+    private fun musicPage(): View { val m = Remote.player(this)
         fun ctl(id: Int, n: String, big: Boolean = false, f: () -> Unit) = ImageView(this).apply { setImageResource(id); contentDescription = n; imageTintList = android.content.res.ColorStateList.valueOf(if (big) 0xFF2B1F63.toInt() else Color.WHITE); if (big) on(Color.WHITE, 31); pad(if (big) 15 else 11); tap(31, f) }.lp(if (big) 62 else 58, if (big) 62 else 58, l = 12, r = 12)
-        fun now(t: String, s: String, app: String, art: View, c1: Int, c2: Int, part: Float?, vararg b: View) = col(row(art, col(text(t, 19f, true, Color.WHITE, 2), text(s, 15f, false, 0xCCFFFFFF.toInt(), 1), text(app, 13f, false, 0xB3FFFFFF.toInt()).lp(t = 5)).fill(16)), if (part == null) null else FrameLayout(this).apply { on(0x33FFFFFF, 3); addView(View(context).apply { on(Color.WHITE, 3) }, FrameLayout.LayoutParams((resources.displayMetrics.widthPixels * .8f * part).toInt(), -1)) }.lp(-1, 5, t = 16), row(*b).apply { gravity = Gravity.CENTER }.lp(t = 14)).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = px(28).toFloat() }; pad(18) }.lp(b = 12)
+        fun now(t: String, s: String, app: String, art: View, c1: Int, c2: Int, vararg b: View) = col(row(art, col(text(t, 19f, true, Color.WHITE, 2), text(s, 15f, false, 0xCCFFFFFF.toInt(), 1), text(app, 13f, false, 0xB3FFFFFF.toInt()).lp(t = 5)).fill(16)), row(*b).apply { gravity = Gravity.CENTER }.lp(t = 14)).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = px(28).toFloat() }; pad(18) }.lp(b = 12)
         fun art(b: android.graphics.Bitmap?, id: Int) = ImageView(this).apply { on(0x24FFFFFF, 22); clipToOutline = true; if (b != null) { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(b) } else { setImageResource(id); imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE); pad(24) } }.lp(88, 88)
-        val yt = if (m != null) { val t = m.transportControls; val on = Remote.playing(m); val name = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(m.packageName, 0)).toString() } catch (_: Exception) { if (m.packageName == Remote.YT) "YouTube Music" else "Musik" }; now(Remote.title(m).ifEmpty { "Musik" }, Remote.artist(m), name, art(Remote.art(m), R.drawable.ic_music), 0xFF5A3FC0.toInt(), 0xFF2B1F63.toInt(), null, ctl(R.drawable.ic_prev, "Zurück") { t.skipToPrevious() }, ctl(if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) "Pause" else "Abspielen", true) { if (on) t.pause() else t.play() }, ctl(R.drawable.ic_next, "Weiter") { t.skipToNext() }) }
+        val yt = if (m != null) { val t = m.transportControls; val on = Remote.playing(m); val name = try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(m.packageName, 0)).toString() } catch (_: Exception) { if (m.packageName == Remote.YT) "YouTube Music" else "Musik" }; now(Remote.title(m).ifEmpty { "Musik" }, Remote.artist(m), name, art(Remote.art(m), R.drawable.ic_music), 0xFF5A3FC0.toInt(), 0xFF2B1F63.toInt(), ctl(R.drawable.ic_prev, "Zurück") { t.skipToPrevious() }, ctl(if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) "Pause" else "Abspielen", true) { if (on) t.pause() else t.play() }, ctl(R.drawable.ic_next, "Weiter") { t.skipToNext() }) }
             else if (!Remote.allowed(this)) invite(R.drawable.ic_music, PURPLE, "Musik hier steuern", "Android verlangt dafür den Benachrichtigungszugriff. Rondo Drive liest nur Titel und Tasten des Players.", "Freigeben") { Remote.ask(this) }
             else invite(R.drawable.ic_music, PURPLE, "Gerade läuft nichts", "Starte unten eine Playlist oder öffne YouTube Music.", "YouTube Music öffnen") { if (!Remote.start(this)) toast("YouTube Music ist nicht installiert") }
-        val pod = if (p == null) null else { val i = p.mediaMetadata; val d = p.duration; now("${i.title ?: "Podcast"}", "${i.artist ?: ""}", if (d > 0) "noch ${Units.time((d - p.currentPosition) / 1000.0)}" else "Podcast", pic(i.artworkUri?.toString() ?: "", 88, 22, R.drawable.ic_podcast, 0x24FFFFFF), 0xFF2F7F74.toInt(), 0xFF173F4F.toInt(), if (d > 0) (p.currentPosition.toFloat() / d).coerceIn(0f, 1f) else null, ctl(R.drawable.ic_rew, "30 Sekunden zurück") { p.seekBack() }, ctl(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play, if (p.isPlaying) "Pause" else "Abspielen", true) { if (p.isPlaying) p.pause() else p.play() }, ctl(R.drawable.ic_fwd, "30 Sekunden vor") { p.seekForward() }) }
         val cs = listOf(0xFFD23B3B.toInt(), TEAL, 0xFFE08A2C.toInt(), BLUE, PURPLE, PINK)
         fun cover(n: String, id: Int, c: Int, f: () -> Unit) = col(FrameLayout(this).apply { on(c, 24); addView(icon(id, 40, Color.WHITE), FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER)) }.lp(104, 104, b = 7), text(n, 14f, true, lines = 1).lp(104)).tap(24, f).lp(-2, -2, r = 12)
-        val lists = Lists.all().mapIndexed { i, l -> cover(l.name, R.drawable.ic_playlist, cs[i % cs.size]) { if (!Remote.playlist(this, l.id)) toast("YouTube Music ist nicht installiert") }.apply { setOnLongClickListener { ask("„${l.name}“ entfernen?", "In YouTube Music bleibt sie erhalten.", "Entfernen", RED) { Lists.put(Lists.all().filter { it.id != l.id }); changed() }; true } } } + cover("Hinzufügen", R.drawable.ic_plus, SLATE) { sheet("Playlist hinzufügen", "Tippe in YouTube Music bei einer Playlist auf Teilen und wähle Rondo Drive. Oder füge hier den Link ein.") { b, d -> val f = field("Link zur Playlist"); b.addView(f); b.addView(btn("Speichern", 0, acc) { if (Lists.id(f.text.toString()) != null) { d.dismiss(); take(Intent().putExtra(Intent.EXTRA_TEXT, f.text.toString())) } else toast("Das ist kein Link zu einer Playlist") }.lp(t = 12)) } }
-        val eps = fresh; val pods0 = Pods.shows()
-        return col(row(h1("Musik").fill(), dot(R.drawable.ic_search, null, 46, 22, "Musik suchen").apply { tap(23) { sheet("In YouTube Music suchen") { b, d -> val f = field("Titel, Künstler oder Album"); b.addView(f); b.addView(btn("Abspielen", R.drawable.ic_play, acc) { d.dismiss(); if (!Remote.search(this@DriveActivity, f.text.toString())) toast("YouTube Music ist nicht installiert") }.lp(t = 12)) } } }), pod, yt,
-            h2("Meine Playlists"), side(*lists.toTypedArray()), row(text("Podcasts", 21f, true).fill(), btn("Suchen", R.drawable.ic_search, card, h = 42) { podSearch() }.lp(-2, 42)).lp(t = 24, b = 4),
-            if (pods0.isEmpty()) text("Suche einen Podcast und abonniere ihn. Neue Folgen stehen dann hier.", 15f, false, dim).lp(t = 8) else side(*pods0.map { s -> col(pic(s.art, 84, 20, R.drawable.ic_podcast, TEAL), text(s.name, 13f, true, lines = 1).lp(84, t = 5)).tap(20) { podShow(s) }.lp(-2, -2, r = 10) }.toTypedArray()).lp(t = 8),
-            if (pods0.isNotEmpty() && eps == null) text("Neue Folgen werden geladen", 15f, false, dim).lp(t = 14) else if (eps.isNullOrEmpty()) null else group(card, *eps.take(12).map { epRow(it) }.toTypedArray())) }
-    private fun epRow(e: Episode): View { val on = pods?.currentMediaItem?.mediaId == e.id && pods?.isPlaying == true; val at = Pods.pos(e.id) / 1000; val have = Pods.file(e).exists()
-        val s = listOfNotNull(if (at > 30 && e.secs > at) "Weiterhören, noch ${Units.time((e.secs - at).toDouble())}" else if (e.secs > 0) Units.time(e.secs.toDouble()) else null, if (e.date > 0) Instant.ofEpochMilli(e.date).atZone(ZoneId.systemDefault()).let { "%d.%d.".format(it.dayOfMonth, it.monthValue) } else null, if (have) "geladen" else null).joinToString(", ")
-        return row(pic(e.show.art, 46, 14, R.drawable.ic_podcast, TEAL), col(text(e.title, 15f, true, lines = 2), text("${e.show.name}, $s", 13f, false, dim, 1)).fill(12, 6), icon(if (have) R.drawable.ic_delete else R.drawable.ic_download, 22, dim).lp(44, 44).pad(11).apply { contentDescription = if (have) "Download löschen" else "Für unterwegs laden"; tap(22) { if (have) { Pods.file(e).delete(); loads++; changed() } else { toast("Folge wird geladen"); Drive.back { try { Pods.load(e); Drive.ui { loads++; toast("„${e.title}“ ist geladen"); changed() } } catch (_: Exception) { Drive.ui { toast("Die Folge lässt sich gerade nicht laden") } } } } } }, dot(if (on) R.drawable.ic_pause else R.drawable.ic_play, if (on) acc else null, 44, 22, if (on) "Pause" else "Abspielen").apply { tap(22) { play(e) } }).apply { pad(14, 11) } }
-    private fun podSearch() = sheet("Podcast suchen") { b, d -> val out = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }; var n = 0
-        b.addView(field("Name oder Thema").apply { typed { q -> val k = ++n; if (q.length > 2) root.postDelayed({ if (k == n) Drive.back { val l = try { Pods.search(q) } catch (_: Exception) { emptyList() }; Drive.ui { if (k == n) { out.removeAllViews(); if (l.isEmpty()) out.addView(text("Nichts gefunden", 15f, false, dim).pad(4, 14)) else out.addView(group(card2, *l.map { s -> row(pic(s.art, 46, 14, R.drawable.ic_podcast, TEAL), col(text(s.name, 15f, true, lines = 2), text(s.by, 13f, false, dim, 1)).fill(12, 8), go()).apply { pad(14, 11); tap(20) { d.dismiss(); podShow(s) } } }.toTypedArray())) } } } }, 400) } }); b.addView(out) }
-    private fun podShow(s: Show) = sheet(s.name, s.by) { b, d -> val have = Pods.has(s); b.addView(btn(if (have) "Nicht mehr abonnieren" else "Abonnieren", if (have) R.drawable.ic_check else R.drawable.ic_plus, if (have) card2 else acc) { Pods.flip(s); d.dismiss(); fresh = null; episodes(); changed() }); val wait = text("Folgen werden geladen", 15f, false, dim).pad(4, 16); b.addView(wait)
-        Drive.back { val l = try { Pods.episodes(s) } catch (_: Exception) { null }; Drive.ui { if (l.isNullOrEmpty()) wait.text = "Die Folgen lassen sich gerade nicht laden" else { b.removeView(wait); b.addView(group(card2, *l.take(40).map { epRow(it) }.toTypedArray())) } } } }
+        val lists = Lists.all().mapIndexed { i, l -> cover(l.name, R.drawable.ic_playlist, cs[i % cs.size]) { if (!Remote.playlist(this, l.id)) toast("YouTube Music ist nicht installiert") }.apply { setOnLongClickListener { ask("\u201e${l.name}\u201c entfernen?", "In YouTube Music bleibt sie erhalten.", "Entfernen", RED) { Lists.put(Lists.all().filter { it.id != l.id }); changed() }; true } } } + cover("Hinzufügen", R.drawable.ic_plus, SLATE) { sheet("Playlist hinzufügen", "Tippe in YouTube Music bei einer Playlist auf Teilen und wähle Rondo Drive. Oder füge hier den Link ein.") { b, d -> val f = field("Link zur Playlist"); b.addView(f); b.addView(btn("Speichern", 0, acc) { if (Lists.id(f.text.toString()) != null) { d.dismiss(); take(Intent().putExtra(Intent.EXTRA_TEXT, f.text.toString())) } else toast("Das ist kein Link zu einer Playlist") }.lp(t = 12)) } }
+        return col(row(h1("Musik").fill(), dot(R.drawable.ic_search, null, 46, 22, "Musik suchen").apply { tap(23) { sheet("In YouTube Music suchen") { b, d -> val f = field("Titel, Künstler oder Album"); b.addView(f); b.addView(btn("Abspielen", R.drawable.ic_play, acc) { d.dismiss(); if (!Remote.search(this@DriveActivity, f.text.toString())) toast("YouTube Music ist nicht installiert") }.lp(t = 12)) } } }), yt,
+            h2("Meine Playlists"), side(*lists.toTypedArray()),
+            text("Musik und Podcasts laufen über YouTube Music. Tippe eine Playlist an oder suche oben.", 14f, false, dim).lp(t = 16))
+    }
 
     // ------------------------------------------------------------------ Gemerkt
     private fun savedPage(): View { fun own(k: String, n: String, id: Int, c: Int): View { val p = if (k == "home") Ha.home() else Store.spot(k); return line(id, n, p?.let { listOf(far(it), it.sub).filter { x -> x.isNotEmpty() }.joinToString(", ") } ?: "Antippen und festlegen", c, icon(R.drawable.ic_edit, 20, dim).lp(44, 44).pad(12).apply { contentDescription = "$n ändern"; tap(22) { find(k) } }) { if (p == null) find(k) else open(p.copy(name = n)) } }

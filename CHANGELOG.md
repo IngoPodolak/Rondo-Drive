@@ -1,3 +1,6 @@
+## 0.3.4
+- Eingebaute Podcasts entfernt (läuft über YouTube Music); dadurch ist Rondo Drive in Android Auto eine reine Navi-App und zeigt die Karte
+
 ## 0.3.3
 - Eigenes Repo rondo-drive; In-App-Updates laufen jetzt von hier
 
