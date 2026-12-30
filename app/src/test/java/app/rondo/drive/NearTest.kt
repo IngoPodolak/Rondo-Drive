@@ -25,6 +25,10 @@ class NearTest {
     }
     @Test fun dkv() { fun d(s: String, l: String = "DE") = Dkv.of(JSONObject(s), l)
         assertEquals("app", d("""{"brand":"JET"}""")); assertEquals("app", d("""{"name":"team tankstelle"}""")); assertEquals("card", d("""{"brand":"Frei","payment:dkv":"yes"}""")); assertEquals("maybe", d("""{"brand":"Aral"}""")); assertNull(d("""{"brand":"JET","payment:dkv":"no"}""")); assertNull(d("""{"brand":"JET"}""", "AT")); assertNull(d("""{"name":"Goldbach"}""")) }
+    @Test fun kraftstoffe() { val p = Near.parse("""{"elements":[{"type":"node","lat":50.1,"lon":8.5,"tags":{"amenity":"fuel","brand":"Frei","fuel:diesel":"yes","fuel:adblue":"yes","fuel:e10":"no"}}]}""", Near.ALL[4]).single()
+        assertEquals("diesel,adblue", p.more["fuels"]); assertEquals("Diesel, AdBlue", p.more["info"]); assertTrue(Dkv.has(p, "adblue")); assertFalse(Dkv.has(p, "e10")); assertFalse(Dkv.has(p, "octane_95"))
+        val q = p.copy(more = emptyMap()); assertTrue(Dkv.has(q, "diesel")); assertTrue(Dkv.has(q, "")); assertFalse(Dkv.has(q, "lpg"))
+        val j = Near.parse("""{"elements":[{"type":"node","lat":50.1,"lon":8.5,"tags":{"amenity":"fuel","brand":"JET","fuel:HGV_diesel":"yes"}}]}""", Near.ALL[4]).single(); assertEquals("DKV, auch mit Handy, Diesel", j.more["info"]); assertTrue(Dkv.ok(j, 2)) }
     @Test fun googleRoute() {
         val line = (0..60).map { P(10.0 + it * .002, 50.0) }; val js = line.joinToString(",") { "[${it.lon},${it.lat}]" }
         val g = Google.parse("""{"routes":[{"duration":"900s","staticDuration":"600s","distanceMeters":8580,"polyline":{"geoJsonLinestring":{"type":"LineString","coordinates":[$js]}}}]}""").single(); assertEquals(900.0, g.seconds, .1); assertEquals(300, g.delay)

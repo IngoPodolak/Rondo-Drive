@@ -1,3 +1,8 @@
+## 0.3.6
+- DKV Mobility: Tankstellensuche auf der Karte mit Filtern für DKV, APP&GO, Kraftstoff (Diesel, Super, E10, AdBlue, LPG) und Ladesäulen
+- Bezahlen mit DKV APP&GO startet die DKV App an der gewählten Tankstelle; danach fragt Rondo Drive, ob es geklappt hat
+- Einstellungen > DKV Mobility: bei DKV anmelden, Rechnungen im DKV-Portal ansehen und als PDF laden, Filter voreinstellen, letzte Bezahlvorgänge
+
 ## 0.3.5
 - Android Auto: App wird jetzt in jedem Auto angezeigt (alle Hosts zugelassen)
 

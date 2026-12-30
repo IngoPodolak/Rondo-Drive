@@ -82,4 +82,26 @@ object Dkv {
     fun say(s: String?) = when (s) { "app" -> "DKV, auch mit Handy"; "card" -> "DKV"; "maybe" -> "DKV wahrscheinlich"; else -> "" }
     fun ok(p: Place, mode: Int) = when (mode) { 1 -> p.more["dkv"] != null; 2 -> p.more["dkv"] == "app"; else -> true }
     fun open(c: android.content.Context) = c.packageManager.getLaunchIntentForPackage(APP)?.let { c.startActivity(it); true } ?: false
+    fun installed(c: android.content.Context) = c.packageManager.getLaunchIntentForPackage(APP) != null
+    /** Kundenportal; dieselbe Adresse nimmt auch die DKV App als Link an. Anmeldung und Rechnungen laufen dort. */
+    const val WEB = "https://my.dkv-mobility.com"
+
+    /** Kraftstoffe nach OpenStreetMap (fuel:…=yes). „" heißt alle. */
+    val FUELS = linkedMapOf("" to "Alle", "diesel" to "Diesel", "octane_95" to "Super", "e10" to "E10", "adblue" to "AdBlue", "lpg" to "LPG")
+    fun fuels(g: JSONObject) = FUELS.keys.filter { it.isNotEmpty() && (g.optString("fuel:$it") == "yes" || (it == "diesel" && g.optString("fuel:HGV_diesel") == "yes")) }
+    /** Ohne eingetragene Sorten bleiben Diesel und Super sichtbar, das gibt es fast überall; AdBlue, E10 und LPG nur, wenn eingetragen. */
+    fun has(p: Place, f: String) = f.isEmpty() || p.more["fuels"]?.split(",")?.contains(f) ?: (f == "diesel" || f == "octane_95")
+
+    /** Bezahlen starten: Die DKV App öffnet sich an dieser Tankstelle, dort Säule wählen und freigeben. Der Vorgang wird gemerkt, damit Rondo Drive danach nachfragt. */
+    fun pay(c: android.content.Context, p: Place): Boolean {
+        val u = android.net.Uri.parse("geo:${p.at.lat},${p.at.lon}?q=${p.at.lat},${p.at.lon}(${android.net.Uri.encode(p.name)})")
+        val ok = try { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, u).setPackage(APP)); true } catch (_: Exception) { open(c) }
+        if (ok) { val e = JSONObject().put("t", System.currentTimeMillis()).put("name", p.name).put("state", "offen"); Store.set("dkv.open", e.toString()); keep(e) }
+        return ok }
+    /** Letzte Bezahlvorgänge, neueste zuerst. */
+    fun log(): List<JSONObject> = try { JSONArray(Store.get("dkv.log", "[]")).objs() } catch (_: Exception) { emptyList() }
+    private fun keep(e: JSONObject) = Store.set("dkv.log", JSONArray((listOf(e) + log().filter { it.optLong("t") != e.optLong("t") }).take(20)).toString())
+    /** Offener Vorgang, nach dem gefragt wird: frühestens 20 s nach dem Start, höchstens 3 Stunden lang. */
+    fun pending(now: Long = System.currentTimeMillis()): JSONObject? = try { JSONObject(Store.get("dkv.open")).takeIf { now - it.optLong("t") in 20_000L..10_800_000L } } catch (_: Exception) { null }
+    fun mark(e: JSONObject, s: String) { Store.set("dkv.open", ""); keep(e.put("state", s)) }
 }
