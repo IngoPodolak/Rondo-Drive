@@ -1,3 +1,6 @@
+## 0.3.17
+- Ortskarte: eigener „Fotos“-Eintrag öffnet die Galerie als Raster zum Durchblättern (wie bei Google Maps)
+
 ## 0.3.16
 - Google „Prüfen“ testet jetzt auch die Fotos/Infos (Places API New) und sagt genau, was fehlt (z. B. „Places API (New) nicht aktiviert“ oder „Zahlungskonto fehlt“)
 

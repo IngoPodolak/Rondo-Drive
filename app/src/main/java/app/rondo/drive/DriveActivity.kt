@@ -223,6 +223,7 @@ class DriveActivity : Ui(), Drive.View {
         val attrs = g?.attrs?.takeIf { it.isNotEmpty() }?.let { side(*it.map { s -> chip(s, R.drawable.ic_check, TEAL, card2, 0) }.toTypedArray()).lp(t = 8) }
         val main = if (Drive.guide != null) btn("Als Stopp", R.drawable.ic_stop_add, acc) { place = null; host.chosen = null; near = null; stopSort = null; Drive.addStop(p); host.center(); changed() } else btn(a?.eta?.let { "${Units.time(it.seconds)}, los" } ?: "Route", R.drawable.ic_nav, acc) { place = null; host.chosen = null; near = null; hits = null; host.spots = emptyList(); Drive.plan(p) }
         val rows = listOfNotNull(
+            g?.photos?.takeIf { it.isNotEmpty() }?.let { ph -> line(R.drawable.ic_camera, "Fotos", "${ph.size}${if (ph.size >= 12) "+" else ""} Bilder ansehen", 0xFF2E7BFF.toInt(), go()) { photosPage(g) } },
             mine?.let { (s, t) -> line(R.drawable.ic_star, "Deine Bewertung", (if (s > 0) "★".repeat(s) else "") + (if (t.isNotEmpty()) "  $t" else ""), STAR, go()) { rateDialog(p) } } ?: line(R.drawable.ic_edit, "Bewerten und Notiz", "privat, nur für dich", dim, go()) { rateDialog(p) },
             g?.website?.takeIf { it.isNotBlank() }?.let { w -> line(R.drawable.ic_web, "Website / Speisekarte", w.removePrefix("https://").removePrefix("http://").trimEnd('/').take(40), PURPLE, go()) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(w))) } catch (_: Exception) { } } },
             p.more["dkv"]?.let { d -> line(R.drawable.ic_fuel, if (d == "app") "Bezahlen mit DKV APP&GO" else Dkv.say(d), if (d == "app") "Öffnet die DKV App an dieser Tankstelle. Dort Zapfsäule wählen und freigeben, danach fragt Rondo Drive nach." else "Tankkarte bereithalten, sicher zeigt es die DKV App", RED, go()) { if (d == "app") { if (!Dkv.pay(this, p)) dkvMissing() } else if (!Dkv.open(this)) dkvMissing() } },
@@ -237,10 +238,12 @@ class DriveActivity : Ui(), Drive.View {
             if (rows.isEmpty()) null else group(card2, *rows.toTypedArray()).lp(t = 16),
             g?.let { text(GPlace.CREDIT, 11f, false, dim).lp(t = 10, l = 4) },
             row(btn("Als Zuhause", R.drawable.ic_home, h = 46) { Store.setSpot("home", p); toast("Zuhause ist gespeichert") }.fill(0, 10, 46), btn("Als Büro", R.drawable.ic_work, h = 46) { Store.setSpot("work", p); toast("Büro ist gespeichert") }.fill(0, 0, 46)).lp(t = 14))) }
-    /** Alle Google-Fotos groß untereinander. */
+    /** Alle Google-Fotos als Raster zum Durchblättern. */
     private fun photosPage(g: GPlace.Info) = sheet("Fotos", GPlace.CREDIT) { b, _ ->
-        b.addView(scroll(col(*g.photos.map { ref -> ImageView(this).apply { on(card2, 16); clipToOutline = true; setImageResource(R.drawable.ic_camera); imageTintList = android.content.res.ColorStateList.valueOf(dim); val q = px(28); setPadding(q, q, q, q)
-            Pics.get(GPlace.photoUrl(ref, 1000)) { bm -> if (bm != null) { imageTintList = null; setPadding(0, 0, 0, 0); scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) } } }.lp(-1, 210, b = 10) }.toTypedArray()), (root.height * 0.62).toInt().coerceAtLeast(px(360)))) }
+        fun cell(ref: String) = ImageView(this).apply { on(card2, 14); clipToOutline = true; setImageResource(R.drawable.ic_camera); imageTintList = android.content.res.ColorStateList.valueOf(dim); val q = px(20); setPadding(q, q, q, q)
+            Pics.get(GPlace.photoUrl(ref, 800)) { bm -> if (bm != null) { imageTintList = null; setPadding(0, 0, 0, 0); scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(bm) } } }
+        val rows = g.photos.chunked(2).map { pr -> row(cell(pr[0]).fill(0, 0, 150), pr.getOrNull(1)?.let { cell(it).fill(10, 0, 150) } ?: View(this).fill(10, 0, 150)).lp(b = 8) }
+        b.addView(scroll(col(*rows.toTypedArray()), (root.height * 0.66).toInt().coerceAtLeast(px(380)))) }
     /** Google-Rezensionen zum Lesen, plus Einstieg zur eigenen, privaten Bewertung. */
     private fun reviewsPage(g: GPlace.Info, p: Place) = sheet("Bewertungen", "%.1f".format(java.util.Locale.GERMANY, g.rating) + " · ${g.count} · Google") { b, d ->
         val mine = Store.myRate(p)
